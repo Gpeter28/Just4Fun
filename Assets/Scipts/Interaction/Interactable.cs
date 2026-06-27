@@ -9,6 +9,7 @@ namespace Just4Fun.Interaction
         [SerializeField] private string interactionId;
         [SerializeField] private GameObject target;
         [SerializeField] private string promptText = "Press F to interact";
+        [SerializeField] private int order;
         [SerializeField] private float interactionRange = 2f;
         [SerializeField] private bool requireLineOfSight;
         [SerializeField] private bool canInteractOnce;
@@ -24,6 +25,8 @@ namespace Just4Fun.Interaction
         public GameObject Target => target != null ? target : gameObject;
 
         public string PromptText => promptText;
+
+        public int Order => order;
 
         public float InteractionRange => Mathf.Max(0f, interactionRange);
 

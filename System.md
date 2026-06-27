@@ -19,6 +19,11 @@ The interaction system lets the player press `F` near configured objects to trig
 - `Assets/Scipts/Interaction/PlayerInteractor.cs`
   - Attach this to the player.
   - Detects nearby interactables with `Physics.OverlapSphereNonAlloc`.
+  - Collects every valid interactable in range and automatically expands its collider buffer when needed.
+  - Sorts candidates into configurable distance groups, then sorts each group by `Interactable.Order`.
+  - Selects the first sorted candidate by default and preserves the selected object while it remains available.
+  - Uses the mouse wheel to move the selection up or down without wrapping at the list ends.
+  - Uses the selected candidate as the target for `F`.
   - Uses `Keyboard.current.fKey.wasPressedThisFrame` for interaction input.
   - Raises focus changes for prompt UI.
 
@@ -35,7 +40,12 @@ The interaction system lets the player press `F` near configured objects to trig
 - `Assets/Scipts/Interaction/InteractionPromptUI.cs`
   - Attach this to the screen prompt UI.
   - Uses `TMP_Text`.
-  - Optionally uses `CanvasGroup` to show or hide the whole prompt object.
+  - Clones a configured TMP text template into one independent child object per prompt.
+  - Reuses generated text objects instead of repeatedly creating and destroying them.
+  - Displays the selected prompt with `FontStyles.Bold`.
+  - Keeps the selected prompt inside the `ScrollRect` viewport.
+  - Uses `CanvasGroup` to show or hide the prompt list.
+  - Uses the `ScrollRect` as a viewport while selection controls its scroll position.
 
 - `Assets/Scipts/Interaction/InteractionType.cs`
   - Defines the interaction enum.
@@ -66,30 +76,70 @@ The interaction system lets the player press `F` near configured objects to trig
    - `Interaction Id`: stable id for this specific interaction, such as `elevator_main_01`.
    - `Target`: the object the handler should act on. If empty, the interactable object is used.
    - `Prompt Text`: text shown by the prompt UI.
+   - `Order`: lower values appear first when interactables are in the same distance group.
    - `Interaction Range`: maximum usable distance.
    - `Require Line Of Sight`: whether the player must have a clear ray to the object.
    - `Can Interact Once`: whether successful interaction disables future interactions.
 
 ### Prompt UI Setup
 
-1. Create a Canvas.
-2. Add a TextMeshPro text object under the Canvas.
-3. Add `InteractionPromptUI` to the prompt root or text object.
-4. Assign:
+1. Create this hierarchy under a Canvas:
+   - A prompt viewport with `ScrollRect`, `RectMask2D`, a transparent raycastable `Image`, and `CanvasGroup`.
+   - A content child with `VerticalLayoutGroup` and vertically preferred `ContentSizeFitter`.
+   - One inactive TMP text child under the content object to use as the template.
+2. Add `InteractionPromptUI` to the prompt viewport.
+3. Assign:
    - `Player Interactor`: the player component.
-   - `Prompt Text`: the TMP text component.
-   - `Canvas Group`: optional, recommended for hiding the whole prompt group.
+   - `Content Root`: the object with `VerticalLayoutGroup`.
+   - `Prompt Text Template`: the TMP text child used as the visual template.
+   - `Scroll Rect`: the prompt viewport's `ScrollRect`.
+   - `Canvas Group`: the prompt viewport's `CanvasGroup`.
    - `Prompt Format`: for example `{0}` or `[F] {0}`.
+4. Set the `ScrollRect` to vertical-only and assign its content and viewport.
+
+The `Playground` scene is configured as:
+
+```text
+Canvas
+`-- InteractTextGroup
+    `-- InteractTextContent
+        `-- Text (TMP)
+```
+
+`InteractTextGroup` is the viewport and `InteractTextContent` owns the vertical layout. `Text (TMP)` is inactive and is cloned at runtime for each visible prompt.
+
+### Candidate Sorting
+
+- `PlayerInteractor.Distance Order Tolerance` controls the distance-group size.
+- Candidates are initially ordered by exact distance.
+- Starting from the nearest remaining candidate, every candidate within the configured tolerance joins the same group.
+- Groups stay ordered by distance.
+- Inside a group, lower `Interactable.Order` values come first, followed by exact distance.
+- A tolerance of `0` gives strict distance ordering except for equal-distance candidates.
+
+### Candidate Selection
+
+- The top candidate is selected when the list first appears.
+- Scrolling the mouse wheel down selects the next candidate.
+- Scrolling the mouse wheel up selects the previous candidate.
+- Selection stops at the first and last candidates instead of wrapping.
+- If candidates are re-sorted, the previously selected object remains selected while it is still valid.
+- If the selected object leaves interaction range, selection returns to the top candidate.
+- The selected TMP text uses bold styling.
+- The viewport automatically scrolls when the selected TMP text moves outside the visible area.
+- Pressing `F` interacts with the selected candidate.
 
 ### Runtime Flow
 
-1. `PlayerInteractor` scans nearby colliders.
-2. It selects the nearest usable `IInteractable` within range.
-3. `InteractionPromptUI` displays that interactable's prompt text.
-4. When the player presses `F`, `PlayerInteractor` calls `Interactable.Interact`.
-5. `Interactable` creates an `InteractionContext`.
-6. `InteractionManager.TryHandle` dispatches the context by `InteractionType`.
-7. The matching handler performs the behavior.
+1. `PlayerInteractor` scans nearby colliders and removes duplicate interactables.
+2. It validates range and line of sight, then builds and sorts the complete candidate list.
+3. `InteractionPromptUI` creates or reuses one TMP child for every candidate.
+4. The first candidate is selected by default, and mouse-wheel input changes the selection.
+5. `InteractionPromptUI` makes the selected TMP child bold and keeps it visible in the viewport.
+6. When the player presses `F`, `PlayerInteractor` calls `Interact` on the selected candidate.
+7. `Interactable` creates an `InteractionContext`.
+8. `InteractionManager.TryHandle` dispatches the context by `InteractionType`.
+9. The matching handler performs the behavior.
 
 ### Extension Rules
 
@@ -177,7 +227,7 @@ The project uses Unity Starter Assets for character movement, camera control, in
 ### Notes
 
 - `StarterAssetsInputs` stores movement, look, jump, and sprint state from the Input System.
-- The interaction system currently does not add an input action mapping. It reads `Keyboard.current.fKey` directly.
+- The interaction system currently does not add input action mappings. It reads `Keyboard.current.fKey` and `Mouse.current.scroll` directly.
 - `ThirdPersonController` has local modifications for moving platform support and footstep integration.
 
 ## Gravity System

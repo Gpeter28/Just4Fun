@@ -8,6 +8,8 @@ namespace Just4Fun.Interaction
 
         string PromptText { get; }
 
+        int Order { get; }
+
         float InteractionRange { get; }
 
         bool RequiresLineOfSight { get; }
