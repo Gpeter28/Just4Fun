@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Just4Fun.Gravity;
 using UnityEngine;
 
 namespace Just4Fun.FootStep
@@ -17,8 +18,9 @@ namespace Just4Fun.FootStep
 
         public bool TryResolve(out SurfaceType surface, out RaycastHit hit)
         {
-            Vector3 origin = (raycastOrigin != null ? raycastOrigin.position : transform.position) + Vector3.up * raycastStartHeight;
-            if (!Physics.Raycast(origin, Vector3.down, out hit, raycastDistance, groundLayers, QueryTriggerInteraction.Ignore))
+            Vector3 origin = (raycastOrigin != null ? raycastOrigin.position : transform.position) +
+                             GravitySystem.Up * raycastStartHeight;
+            if (!Physics.Raycast(origin, GravitySystem.Down, out hit, raycastDistance, groundLayers, QueryTriggerInteraction.Ignore))
             {
                 surface = fallbackSurface;
                 return false;

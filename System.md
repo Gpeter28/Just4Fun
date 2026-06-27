@@ -49,7 +49,7 @@ The interaction system lets the player press `F` near configured objects to trig
 
 - `Assets/Scipts/Interaction/InteractionType.cs`
   - Defines the interaction enum.
-  - Current values: `None`, `Elevator`, `Pickup`, `Door`, `Dialogue`.
+  - Current values: `None`, `Elevator`, `Pickup`, `Door`, `Dialogue`, `GravityChange`.
 
 - `Assets/Scipts/Interaction/InteractionContext.cs`
   - Carries interaction data from an `Interactable` to the `InteractionManager`.
@@ -65,6 +65,10 @@ The interaction system lets the player press `F` near configured objects to trig
 - `Assets/Scipts/Interaction/PickupInteractionHandler.cs`
   - Handles `InteractionType.Pickup`.
   - Currently logs the pickup id and destroys the target object.
+
+- `Assets/Scipts/Interaction/GravityChangeInteractionHandler.cs`
+  - Handles `InteractionType.GravityChange`.
+  - Finds `GravityChangePoint` from the interaction target and asks it to begin a gravity transition for the interactor.
 
 ### Scene Setup
 
@@ -228,18 +232,199 @@ The project uses Unity Starter Assets for character movement, camera control, in
 
 - `StarterAssetsInputs` stores movement, look, jump, and sprint state from the Input System.
 - The interaction system currently does not add input action mappings. It reads `Keyboard.current.fKey` and `Mouse.current.scroll` directly.
-- `ThirdPersonController` has local modifications for moving platform support and footstep integration.
+- `ThirdPersonController` has local modifications for moving platform support, footstep integration, and arbitrary orthogonal gravity.
+- Character movement is projected onto the plane perpendicular to `GravitySystem.Up`.
+- Ground probing, jumping, falling, moving-platform probing, character rotation, and camera yaw all use the current gravity frame instead of assuming world Y is up.
+- `SetGameplayInputEnabled` and `ResetGravityVelocity` are used by the gravity transition sequence to safely suspend normal control.
 
 ## Gravity System
 
 ### Purpose
 
-`GravitySystem` currently exists as a placeholder script and has no runtime logic.
+The gravity system changes the global gravity direction at configured interactive terminals. It supports the six axis-aligned directions, rotates the player into the new gravity frame, updates the third-person camera and movement frame, and applies the same gravity to dynamic Rigidbody objects.
 
-### Main Script
+The six orthogonal gravity directions are:
+
+| Direction | Vector | Resulting walking surface |
+| --- | --- | --- |
+| `NegativeY` | `(0, -1, 0)` | Normal floor |
+| `PositiveY` | `(0, 1, 0)` | Ceiling |
+| `NegativeX` | `(-1, 0, 0)` | Left wall |
+| `PositiveX` | `(1, 0, 0)` | Right wall |
+| `NegativeZ` | `(0, 0, -1)` | Back wall |
+| `PositiveZ` | `(0, 0, 1)` | Front wall |
+
+Each `GravityChangePoint` has its own allowed-direction list. A level can therefore expose only four directions even though the underlying system supports all six.
+
+### Main Scripts
 
 - `Assets/Scipts/GravitySystem.cs`
+  - Contains `GravitySystem`, `GravityDirection`, and `GravityDirectionUtility`.
+  - Owns the authoritative global down direction and gravity magnitude.
+  - Applies `Physics.gravity`.
+  - Exposes static `Down` and `Up` properties for gravity-aware systems.
+  - Raises `GravityChanged(previousDown, currentDown)` after a successful change.
+  - Creates a camera-world-up transform and assigns it to active Cinemachine brains so camera roll follows the gravity frame.
+  - Ensures the transition controller and a direction-selection UI exist. If no UI is assigned, a functional runtime UI is generated.
 
-### Notes
+- `Assets/Scipts/Gravity/GravityChangePoint.cs`
+  - Configures one usable gravity terminal.
+  - Stores the allowed directions, optional local-space interpretation, presentation anchor, transition timings, landing layers, and maximum drop distance.
+  - Uses a configured presentation anchor when available. Otherwise the player is lifted along the current up direction by `Fallback Lift Distance`.
 
-- Update this section when gravity gameplay behavior is implemented or the placeholder is removed.
+- `Assets/Scipts/Gravity/GravityTransitionController.cs`
+  - Runs the transition state machine.
+  - Locks normal player control and interaction during the sequence.
+  - Moves and rotates the player while the `CharacterController` is temporarily disabled.
+  - Validates that a landing surface exists before committing the selected gravity.
+  - Applies the new gravity only after the rotation animation finishes.
+  - Moves the player along the new down direction until the ground probe reaches a valid surface.
+  - Restores the original position, rotation, gravity, cursor, and controls if a required landing surface is not found.
+
+- `Assets/Scipts/Gravity/GravityDirectionSelectionUI.cs`
+  - Creates one clickable button for every currently available direction.
+  - Places the buttons radially around the center of the screen.
+  - Uses a configured button prefab and container when provided.
+  - Generates a default screen-space Canvas and TMP buttons at runtime when UI references are absent.
+  - Uses its assigned `Direction Font`, falling back to the TMP project default. The project default is `SourceHanSansSC-VF SDF` so the built-in Chinese labels render correctly.
+  - Requires an active Unity `EventSystem` in the scene for pointer clicks.
+
+- `Assets/Scipts/Gravity/GravityAffectedRigidbody.cs`
+  - Optional component for non-kinematic Rigidbody objects that must react immediately.
+  - Wakes the Rigidbody when the gravity direction changes.
+  - Rigidbody objects without this component still use `Physics.gravity`, but a sleeping body may wait for another physics event before moving.
+
+- `Assets/Scipts/Interaction/GravityChangeInteractionHandler.cs`
+  - Connects the existing interaction system to `GravityChangePoint`.
+
+### Coordinate Model
+
+- `GravitySystem.Down` is the normalized direction in which objects fall.
+- `GravitySystem.Up` is `-Down` and defines the player's local standing direction.
+- The global gravity vector is `Down * GravityMagnitude`.
+- Static level geometry is not physically rotated.
+- The player, camera, ground probes, footsteps, and dynamic objects respond to the new gravity, producing the visual effect of walking on another wall.
+- The third-person controller keeps vertical velocity as a signed speed along `Up`. Jump velocity is positive; gravity acceleration is negative.
+- Camera-relative movement is calculated by projecting the camera forward vector onto the plane perpendicular to `Up`.
+- Cinemachine uses the generated gravity-up transform as its world-up override, so walls and ceilings become the new visual horizon.
+- Player facing uses `Quaternion.LookRotation(moveDirection, Up)`.
+
+### Transition State Machine
+
+```text
+Idle
+`-- interaction succeeds
+    `-- Lifting
+        `-- Selecting
+            |-- no valid landing surface --> Restoring --> Idle
+            `-- Rotating
+                `-- ApplyingGravity
+                    `-- Dropping
+                        `-- Idle
+```
+
+Detailed runtime flow:
+
+1. The player presses `F` while a `GravityChange` interactable is selected.
+2. `GravityChangeInteractionHandler` finds the target `GravityChangePoint`.
+3. `GravityTransitionController` rejects the request if another transition is already active, the gravity manager is missing, the player lacks its required controllers, or no direction is available.
+4. The controller records the original player transform, gravity, `CharacterController` state, and cursor state.
+5. Player movement, jump, camera input, and nearby interaction scanning are disabled.
+6. The `CharacterController` is disabled and the player is eased to the configured presentation anchor or fallback lifted position.
+7. The direction UI displays the configured choices, excluding the current direction when `Hide Current Direction` is enabled.
+8. The cursor is unlocked and made visible while the player chooses.
+9. The selected direction is converted to world space. When `Directions Are Local` is enabled, the terminal transform converts the configured axis.
+10. If `Require Landing Surface` is enabled, a sphere cast checks for ground within `Maximum Drop Distance`. An invalid choice restores the original state without changing gravity.
+11. The player rotates until its local up axis matches the inverse of the selected gravity direction.
+12. Old vertical velocity is cleared and `GravitySystem` commits the new direction.
+13. The `CharacterController` is restored and moves the player along the new down direction at `Drop Speed`.
+14. A capsule-bottom sphere probe stops the drop at a collider in `Ground Layers`.
+15. Normal movement, camera control, interaction, and the original cursor mode are restored.
+
+### Scene Setup
+
+1. Add one `GravitySystem` component to an active scene object.
+   - `Initial Direction`: gravity used when the scene starts.
+   - `Gravity Magnitude`: acceleration shared by the player and `Physics.gravity`.
+   - `Apply On Awake`: normally enabled.
+2. Ensure the scene contains an active `EventSystem`.
+3. Create a gravity terminal with a Collider.
+4. Add `GravityChangePoint` to the terminal or its target object.
+5. Add `Interactable` to the usable terminal object and configure:
+   - `Interaction Type = GravityChange`
+   - `Target = object containing GravityChangePoint`
+   - Set a suitable prompt, interaction range, and line-of-sight rule.
+6. Configure `Allowed Directions` on the point.
+   - Add only the directions that are valid for this terminal.
+   - Use custom `Display Name` values when the default world-axis labels are unsuitable.
+   - Enable `Directions Are Local` when the choices should rotate with the terminal.
+7. Optionally create a child transform at the desired transition position and assign it as `Presentation Anchor`.
+8. Set `Ground Layers` to the same walkable level layers used by the player.
+9. Set `Maximum Drop Distance` high enough to reach the destination wall, but low enough to reject unintended distant geometry.
+10. Optionally assign a custom `GravityDirectionSelectionUI` and button prefab to the generated `GravityTransitionController`. Without one, the system builds a default radial UI.
+
+The existing `Playground` scene already contains the former placeholder `GravitySystem` object. Its preserved script reference now initializes the implemented global gravity service at runtime.
+
+### GravityChangePoint Configuration
+
+- `Directions Are Local`
+  - Disabled: direction axes are world-space axes.
+  - Enabled: axes are transformed by the terminal rotation.
+- `Hide Current Direction`
+  - Removes the current gravity direction from the selector.
+- `Allowed Directions`
+  - Per-terminal list of choices.
+  - Duplicate entries should be avoided.
+- `Presentation Anchor`
+  - Exact world position used while displaying the selector.
+  - Place it in open space and frame it with the existing follow camera.
+- `Fallback Lift Distance`
+  - Used only when no presentation anchor is assigned.
+- `Lift Duration`
+  - Time used both to lift and to restore after a failed landing validation.
+- `Rotation Duration`
+  - Player rotation transition time.
+- `Drop Speed`
+  - Constant controlled descent speed after gravity is committed.
+- `Ground Layers`
+  - Colliders accepted as destination ground.
+- `Maximum Drop Distance`
+  - Landing validation and descent safety limit.
+- `Require Landing Surface`
+  - When enabled, prevents committing a direction with no detected destination.
+
+### Integration With Existing Systems
+
+- `ThirdPersonController`
+  - Reads `GravitySystem.Up/Down` for all movement-frame operations.
+  - Uses `GravityMagnitude` for jump and fall acceleration.
+  - Resets its previous vertical velocity when a transition commits.
+- `FootstepSurfaceResolver`
+  - Starts its ray above the player along the current `Up` and casts along `Down`.
+- Moving platforms
+  - Platform delta movement remains a world-space vector.
+  - The platform-detection sphere cast follows the current `Down`.
+- Dynamic Rigidbody objects
+  - Receive the direction through `Physics.gravity`.
+  - Add `GravityAffectedRigidbody` when sleeping objects must wake immediately.
+- Interaction UI
+  - `PlayerInteractor.SetInteractionEnabled(false)` clears the current focus while the gravity selector is active, preventing simultaneous interactions.
+
+### Limitations and Level Requirements
+
+- The configured direction enum is limited to six axis-aligned choices. The manager can store a normalized arbitrary vector, but the terminal inspector intentionally exposes orthogonal directions only.
+- Gravity is global. The current implementation does not support different gravity fields for different characters or regions.
+- Static geometry does not rotate or move.
+- Every exposed direction should have a walkable collider in the terminal's configured ground layers.
+- A presentation anchor must not be inside solid geometry.
+- The default UI is functional placeholder presentation. Production art should assign a styled button prefab and Canvas hierarchy.
+- Terrain surface material lookup still uses terrain X/Z alphamaps. Terrain is therefore most suitable for normal `NegativeY` gravity; mesh colliders are recommended for walls and ceilings that need distinct footstep surfaces.
+- The transition currently uses procedural transform easing rather than a authored humanoid animation clip.
+- Saving the active gravity direction between sessions is not currently implemented.
+
+### Extension Rules
+
+- Gravity-aware gameplay code must use `GravitySystem.Up/Down`; do not add new world-Y ground assumptions.
+- Add new terminal behavior through `GravityChangePoint` or the transition controller rather than `Interactable`.
+- Keep player control locked for the full transition so normal movement and transition movement cannot both call `CharacterController.Move`.
+- When adding arbitrary-angle gravity, review camera pitch, capsule alignment, navigation, animation IK, and direction UI projection together.

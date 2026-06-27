@@ -46,6 +46,7 @@ namespace Just4Fun.Interaction
         private readonly List<InteractionCandidate> interactionCandidates = new List<InteractionCandidate>();
         private IInteractable currentInteractable;
         private int selectedIndex = -1;
+        private bool interactionEnabled = true;
 
         public IInteractable CurrentInteractable => currentInteractable;
 
@@ -73,6 +74,11 @@ namespace Just4Fun.Interaction
 
         private void Update()
         {
+            if (!interactionEnabled)
+            {
+                return;
+            }
+
             IInteractable previousSelection = currentInteractable;
             RefreshInteractionCandidates();
             RestoreSelection(previousSelection);
@@ -89,6 +95,22 @@ namespace Just4Fun.Interaction
                 previousSelection = currentInteractable;
                 RefreshInteractionCandidates();
                 RestoreSelection(previousSelection);
+            }
+        }
+
+        public void SetInteractionEnabled(bool value)
+        {
+            if (interactionEnabled == value)
+            {
+                return;
+            }
+
+            interactionEnabled = value;
+            if (!interactionEnabled)
+            {
+                interactionCandidates.Clear();
+                uniqueInteractables.Clear();
+                SetSelectedIndex(-1);
             }
         }
 

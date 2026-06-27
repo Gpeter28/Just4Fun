@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+using UnityEngine;
+using Just4Fun.Gravity;
 #if ENABLE_INPUT_SYSTEM 
 using UnityEngine.InputSystem;
 #endif
@@ -79,16 +80,16 @@ namespace StarterAssets
         public bool LockCameraPosition = false;
 
         // cinemachine
-        private float _cinemachineTargetYaw;
         private float _cinemachineTargetPitch;
 
         // player
         private float _speed;
         private float _animationBlend;
-        private float _targetRotation = 0.0f;
-        private float _rotationVelocity;
         private float _verticalVelocity;
         private float _terminalVelocity = 53.0f;
+        private Vector3 _lastMoveDirection;
+        private Vector3 _cameraPlanarForward;
+        private bool _gameplayInputEnabled = true;
 
         // timeout deltatime
         private float _jumpTimeoutDelta;
@@ -143,7 +144,12 @@ namespace StarterAssets
 
         private void Start()
         {
-            _cinemachineTargetYaw = CinemachineCameraTarget.transform.rotation.eulerAngles.y;
+            _cameraPlanarForward = Vector3.ProjectOnPlane(CinemachineCameraTarget.transform.forward, GravitySystem.Up).normalized;
+            if (_cameraPlanarForward.sqrMagnitude <= _threshold)
+            {
+                _cameraPlanarForward = Vector3.ProjectOnPlane(transform.forward, GravitySystem.Up).normalized;
+            }
+            _lastMoveDirection = Vector3.ProjectOnPlane(transform.forward, GravitySystem.Up).normalized;
 
             _hasAnimator = TryGetComponent(out _animator);
             _controller = GetComponent<CharacterController>();
@@ -166,6 +172,11 @@ namespace StarterAssets
         {
             _hasAnimator = TryGetComponent(out _animator);
 
+            if (!_gameplayInputEnabled)
+            {
+                return;
+            }
+
             // ## 修改开始 ##
             GroundedCheck();
             JumpAndGravity();
@@ -175,6 +186,11 @@ namespace StarterAssets
 
         private void LateUpdate()
         {
+            if (!_gameplayInputEnabled)
+            {
+                return;
+            }
+
             CameraRotation();
         }
 
@@ -194,8 +210,7 @@ namespace StarterAssets
             // ##修改结束##
 
             // set sphere position, with offset
-            Vector3 spherePosition = new Vector3(transform.position.x, transform.position.y - GroundedOffset,
-                transform.position.z);
+            Vector3 spherePosition = transform.position - GravitySystem.Up * GroundedOffset;
             Grounded = Physics.CheckSphere(spherePosition, GroundedRadius, GroundLayers,
                 QueryTriggerInteraction.Ignore);
 
@@ -215,23 +230,39 @@ namespace StarterAssets
 
         private void CameraRotation()
         {
+            Vector3 gravityUp = GravitySystem.Up;
+            Vector3 projectedForward = Vector3.ProjectOnPlane(_cameraPlanarForward, gravityUp);
+            if (projectedForward.sqrMagnitude <= _threshold)
+            {
+                projectedForward = Vector3.ProjectOnPlane(CinemachineCameraTarget.transform.forward, gravityUp);
+            }
+
+            if (projectedForward.sqrMagnitude <= _threshold)
+            {
+                projectedForward = Vector3.ProjectOnPlane(transform.forward, gravityUp);
+            }
+
+            _cameraPlanarForward = projectedForward.normalized;
+
             // if there is an input and camera position is not fixed
             if (_input.look.sqrMagnitude >= _threshold && !LockCameraPosition)
             {
                 //Don't multiply mouse input by Time.deltaTime;
                 float deltaTimeMultiplier = IsCurrentDeviceMouse ? 1.0f : Time.deltaTime;
 
-                _cinemachineTargetYaw += _input.look.x * deltaTimeMultiplier;
+                float yawDelta = _input.look.x * deltaTimeMultiplier;
+                _cameraPlanarForward = Quaternion.AngleAxis(yawDelta, gravityUp) * _cameraPlanarForward;
                 _cinemachineTargetPitch += _input.look.y * deltaTimeMultiplier;
             }
 
-            // clamp our rotations so our values are limited 360 degrees
-            _cinemachineTargetYaw = ClampAngle(_cinemachineTargetYaw, float.MinValue, float.MaxValue);
             _cinemachineTargetPitch = ClampAngle(_cinemachineTargetPitch, BottomClamp, TopClamp);
 
-            // Cinemachine will follow this target
-            CinemachineCameraTarget.transform.rotation = Quaternion.Euler(_cinemachineTargetPitch + CameraAngleOverride,
-                _cinemachineTargetYaw, 0.0f);
+            Vector3 cameraRight = Vector3.Cross(gravityUp, _cameraPlanarForward).normalized;
+            Vector3 viewDirection = Quaternion.AngleAxis(
+                _cinemachineTargetPitch + CameraAngleOverride,
+                cameraRight) * _cameraPlanarForward;
+
+            CinemachineCameraTarget.transform.rotation = Quaternion.LookRotation(viewDirection, gravityUp);
         }
 
         private void Move()
@@ -273,30 +304,40 @@ namespace StarterAssets
             _animationBlend = Mathf.Lerp(_animationBlend, targetSpeed, Time.deltaTime * SpeedChangeRate);
             if (_animationBlend < 0.01f) _animationBlend = 0f;
 
-            // normalise input direction
-            Vector3 inputDirection = new Vector3(_input.move.x, 0.0f, _input.move.y).normalized;
+            // Build movement on the plane perpendicular to the current gravity.
+            Vector3 gravityUp = GravitySystem.Up;
+            Vector3 cameraForward = Vector3.ProjectOnPlane(_mainCamera.transform.forward, gravityUp).normalized;
+            if (cameraForward.sqrMagnitude <= _threshold)
+            {
+                cameraForward = Vector3.ProjectOnPlane(CinemachineCameraTarget.transform.forward, gravityUp).normalized;
+            }
+
+            Vector3 cameraRight = Vector3.Cross(gravityUp, cameraForward).normalized;
+            Vector3 inputDirection = (cameraRight * _input.move.x + cameraForward * _input.move.y).normalized;
 
             // note: Vector2's != operator uses approximation so is not floating point error prone, and is cheaper than magnitude
             // if there is a move input rotate player when the player is moving
             if (_input.move != Vector2.zero)
             {
-                _targetRotation = Mathf.Atan2(inputDirection.x, inputDirection.z) * Mathf.Rad2Deg +
-                                  _mainCamera.transform.eulerAngles.y;
-                float rotation = Mathf.SmoothDampAngle(transform.eulerAngles.y, _targetRotation, ref _rotationVelocity,
-                    RotationSmoothTime);
-
-                // rotate to face input direction relative to camera position
-                transform.rotation = Quaternion.Euler(0.0f, rotation, 0.0f);
+                _lastMoveDirection = inputDirection;
+                Quaternion targetRotation = Quaternion.LookRotation(_lastMoveDirection, gravityUp);
+                float rotationLerp = RotationSmoothTime <= 0f
+                    ? 1f
+                    : 1f - Mathf.Exp(-Time.deltaTime / RotationSmoothTime);
+                transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationLerp);
             }
 
-
-            Vector3 targetDirection = Quaternion.Euler(0.0f, _targetRotation, 0.0f) * Vector3.forward;
+            Vector3 targetDirection = Vector3.ProjectOnPlane(_lastMoveDirection, gravityUp).normalized;
+            if (targetDirection.sqrMagnitude <= _threshold)
+            {
+                targetDirection = Vector3.ProjectOnPlane(transform.forward, gravityUp).normalized;
+            }
 
             // move the player
             // ## 修改开始 ##
             Vector3 movingPlatformDelta = GetMovingPlatformDelta();
             Vector3 characterMove = targetDirection.normalized * (_speed * Time.deltaTime) +
-                                    new Vector3(0.0f, _verticalVelocity, 0.0f) * Time.deltaTime;
+                                    gravityUp * (_verticalVelocity * Time.deltaTime);
 
             _controller.Move(movingPlatformDelta + characterMove);
             // ##修改结束##
@@ -327,11 +368,11 @@ namespace StarterAssets
 
         private bool TryGetMovingPlatformBelow(out global::ElevatorSystem elevator)
         {
-            Vector3 castOrigin = new Vector3(transform.position.x, transform.position.y - GroundedOffset, transform.position.z);
+            Vector3 castOrigin = transform.position - GravitySystem.Up * GroundedOffset;
             float castRadius = Mathf.Max(0.05f, GroundedRadius * 0.95f);
             float castDistance = Mathf.Abs(GroundedOffset) + _movingPlatformProbeDistance;
 
-            if (Physics.SphereCast(castOrigin, castRadius, Vector3.down, out RaycastHit hit, castDistance, GroundLayers, QueryTriggerInteraction.Ignore))
+            if (Physics.SphereCast(castOrigin, castRadius, GravitySystem.Down, out RaycastHit hit, castDistance, GroundLayers, QueryTriggerInteraction.Ignore))
             {
                 elevator = hit.collider.GetComponentInParent<global::ElevatorSystem>();
                 return elevator != null;
@@ -366,7 +407,7 @@ namespace StarterAssets
                 if (_input.jump && _jumpTimeoutDelta <= 0.0f)
                 {
                     // the square root of H * -2 * G = how much velocity needed to reach desired height
-                    _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
+                    _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * CurrentGravityAcceleration);
 
                     // update animator if using character
                     if (_hasAnimator)
@@ -405,10 +446,54 @@ namespace StarterAssets
             }
 
             // apply gravity over time if under terminal (multiply by delta time twice to linearly speed up over time)
-            if (_verticalVelocity < _terminalVelocity)
+            if (_verticalVelocity > -_terminalVelocity)
             {
-                _verticalVelocity += Gravity * Time.deltaTime;
+                _verticalVelocity += CurrentGravityAcceleration * Time.deltaTime;
             }
+        }
+
+        private float CurrentGravityAcceleration
+        {
+            get
+            {
+                return GravitySystem.Instance != null
+                    ? -GravitySystem.Instance.GravityMagnitude
+                    : Gravity;
+            }
+        }
+
+        public void SetGameplayInputEnabled(bool value)
+        {
+            _gameplayInputEnabled = value;
+            if (_input != null)
+            {
+                _input.move = Vector2.zero;
+                _input.look = Vector2.zero;
+                _input.jump = false;
+                _input.sprint = false;
+            }
+
+            if (value)
+            {
+                AlignCameraToGravity();
+            }
+        }
+
+        public void ResetGravityVelocity()
+        {
+            _verticalVelocity = 0f;
+        }
+
+        public void AlignCameraToGravity()
+        {
+            Vector3 gravityUp = GravitySystem.Up;
+            _cameraPlanarForward = Vector3.ProjectOnPlane(CinemachineCameraTarget.transform.forward, gravityUp).normalized;
+            if (_cameraPlanarForward.sqrMagnitude <= _threshold)
+            {
+                _cameraPlanarForward = Vector3.ProjectOnPlane(transform.forward, gravityUp).normalized;
+            }
+
+            _lastMoveDirection = Vector3.ProjectOnPlane(transform.forward, gravityUp).normalized;
         }
 
         private static float ClampAngle(float lfAngle, float lfMin, float lfMax)
@@ -428,7 +513,7 @@ namespace StarterAssets
 
             // when selected, draw a gizmo in the position of, and matching radius of, the grounded collider
             Gizmos.DrawSphere(
-                new Vector3(transform.position.x, transform.position.y - GroundedOffset, transform.position.z),
+                transform.position - GravitySystem.Up * GroundedOffset,
                 GroundedRadius);
         }
 

@@ -6,6 +6,7 @@ namespace Just4Fun.Interaction
         Elevator = 1,
         Pickup = 2,
         Door = 3,
-        Dialogue = 4
+        Dialogue = 4,
+        GravityChange = 5
     }
 }
