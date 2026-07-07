@@ -1,5 +1,6 @@
 using UnityEngine;
 using Just4Fun.Gravity;
+using Just4Fun.PlayerMode;
 #if ENABLE_INPUT_SYSTEM 
 using UnityEngine.InputSystem;
 #endif
@@ -89,6 +90,8 @@ namespace StarterAssets
         private float _terminalVelocity = 53.0f;
         private Vector3 _lastMoveDirection;
         private Vector3 _cameraPlanarForward;
+        private Vector3 _sideScrollRightDirection = Vector3.right;
+        private PlayerMovementMode _movementMode = PlayerMovementMode.ThirdPerson3D;
         private bool _gameplayInputEnabled = true;
 
         // timeout deltatime
@@ -191,6 +194,11 @@ namespace StarterAssets
                 return;
             }
 
+            if (_movementMode == PlayerMovementMode.SideScroll2D)
+            {
+                return;
+            }
+
             CameraRotation();
         }
 
@@ -267,6 +275,12 @@ namespace StarterAssets
 
         private void Move()
         {
+            Vector2 moveInput = _input.move;
+            if (_movementMode == PlayerMovementMode.SideScroll2D)
+            {
+                moveInput.y = 0f;
+            }
+
             // set target speed based on move speed, sprint speed and if sprint is pressed
             float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
 
@@ -274,7 +288,7 @@ namespace StarterAssets
 
             // note: Vector2's == operator uses approximation so is not floating point error prone, and is cheaper than magnitude
             // if there is no input, set the target speed to 0
-            if (_input.move == Vector2.zero) targetSpeed = 0.0f;
+            if (moveInput == Vector2.zero) targetSpeed = 0.0f;
 
             // a reference to the players current horizontal velocity
             // ## 修改开始 ##
@@ -282,7 +296,7 @@ namespace StarterAssets
             // ##修改结束##
 
             float speedOffset = 0.1f;
-            float inputMagnitude = _input.analogMovement ? _input.move.magnitude : 1f;
+            float inputMagnitude = _input.analogMovement ? moveInput.magnitude : 1f;
 
             // accelerate or decelerate to target speed
             if (currentHorizontalSpeed < targetSpeed - speedOffset ||
@@ -313,11 +327,25 @@ namespace StarterAssets
             }
 
             Vector3 cameraRight = Vector3.Cross(gravityUp, cameraForward).normalized;
-            Vector3 inputDirection = (cameraRight * _input.move.x + cameraForward * _input.move.y).normalized;
+            Vector3 inputDirection;
+            if (_movementMode == PlayerMovementMode.SideScroll2D)
+            {
+                Vector3 sideScrollRight = Vector3.ProjectOnPlane(_sideScrollRightDirection, gravityUp).normalized;
+                if (sideScrollRight.sqrMagnitude <= _threshold)
+                {
+                    sideScrollRight = Vector3.ProjectOnPlane(Vector3.right, gravityUp).normalized;
+                }
+
+                inputDirection = sideScrollRight * Mathf.Sign(moveInput.x);
+            }
+            else
+            {
+                inputDirection = (cameraRight * moveInput.x + cameraForward * moveInput.y).normalized;
+            }
 
             // note: Vector2's != operator uses approximation so is not floating point error prone, and is cheaper than magnitude
             // if there is a move input rotate player when the player is moving
-            if (_input.move != Vector2.zero)
+            if (moveInput != Vector2.zero)
             {
                 _lastMoveDirection = inputDirection;
                 Quaternion targetRotation = Quaternion.LookRotation(_lastMoveDirection, gravityUp);
@@ -482,6 +510,27 @@ namespace StarterAssets
         public void ResetGravityVelocity()
         {
             _verticalVelocity = 0f;
+        }
+
+        public void SetMovementMode(PlayerMovementMode mode, Vector3 sideScrollRightDirection)
+        {
+            _movementMode = mode;
+
+            Vector3 projectedSideScrollRight = Vector3.ProjectOnPlane(sideScrollRightDirection, GravitySystem.Up).normalized;
+            if (projectedSideScrollRight.sqrMagnitude > _threshold)
+            {
+                _sideScrollRightDirection = projectedSideScrollRight;
+            }
+
+            if (_input != null)
+            {
+                _input.look = Vector2.zero;
+            }
+
+            if (mode == PlayerMovementMode.ThirdPerson3D)
+            {
+                AlignCameraToGravity();
+            }
         }
 
         public void AlignCameraToGravity()

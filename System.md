@@ -8,6 +8,109 @@ This document describes the gameplay systems currently present in the project, h
 - Current gameplay scripts are primarily under `Assets/Scipts`.
 - The project uses Unity Starter Assets and the Unity Input System.
 
+## Game Event System
+
+### Purpose
+
+The game event system broadcasts important facts across otherwise independent gameplay systems. It is reserved for cross-system events such as player death and game over. Object-specific changes such as damage, health changes, gravity changes, and interaction focus remain local C# events owned by the relevant object.
+
+### Main Scripts
+
+- `Assets/Scipts/System/Events/Core/IGameEvent.cs`
+  - Marker interface implemented by every event type published through the global event system.
+- `Assets/Scipts/System/Events/Core/GameEventSystem.cs`
+  - Persistent scene singleton that stores subscribers by concrete event type.
+  - Provides type-safe `Subscribe`, `Unsubscribe`, and `Publish` operations.
+  - Publishes synchronously using a snapshot of the current subscribers.
+  - Isolates subscriber exceptions so one failing subscriber does not prevent the remaining subscribers from running.
+
+### Communication Rules
+
+- Use direct method calls for commands with a known receiver, required result, or required execution order.
+- Use local C# events for facts owned by a specific object, such as damage or `GravitySystem.GravityChanged`.
+- Use `GameEventSystem` only for important facts that cross system boundaries.
+- Subscribe in `OnEnable` and unsubscribe in `OnDisable` unless a component explicitly requires a different lifetime.
+- Subscriber execution order is not guaranteed and must not coordinate ordered gameplay logic.
+- Events announce state changes but do not own authoritative game state.
+
+### Scene Setup
+
+1. Add one `GameEventSystem` component to a dedicated object in the startup scene.
+2. Do not add another instance in later scenes. The original object persists through scene loads.
+
+## Combat Health and Damage
+
+### Purpose
+
+The combat health and damage layer separates health state from combat context. `HealthComponent` owns only health values and depletion rules. `DamageReceiver` accepts resolved damage with its source context, applies the final amount to health, and publishes local combat events.
+
+### Main Scripts
+
+- `Assets/Scipts/System/HealthComponent.cs`
+  - Owns current, starting, and maximum health.
+  - Clamps health values and determines when health becomes depleted.
+  - Raises local `HealthChanged` and `HealthDepleted` events.
+  - Does not inspect attackers, hit positions, damage types, armor, teams, or resistances.
+- `Assets/Scipts/System/Combat/DamageReceiver.cs`
+  - Is the public damage entry point for an object.
+  - Requires and references a `HealthComponent`.
+  - Treats `DamageInfo.Amount` as the final resolved damage amount.
+  - Raises detailed local `DamageReceived` and `Killed` events after health accepts the damage.
+- `Assets/Scipts/System/Combat/DamageInfo.cs`
+  - Carries damage amount, source, instigator, hit position, direction, and type.
+- `Assets/Scipts/System/Combat/DamageResult.cs`
+  - Reports whether damage was applied, the actual health change, and whether it depleted health.
+
+### Runtime Flow
+
+1. A weapon, projectile, or future damage resolver creates a `DamageInfo`.
+2. The caller sends the resolved information to `DamageReceiver.ReceiveDamage`.
+3. `DamageReceiver` passes only the final amount to `HealthComponent.ApplyDamage`.
+4. `HealthComponent` updates and clamps its authoritative health state.
+5. Health state events are raised by `HealthComponent`.
+6. `DamageReceiver` raises detailed combat events with the original damage context.
+
+### Usage Rules
+
+- External combat code must send damage through `DamageReceiver`; it must not modify health directly.
+- Damage calculation rules such as armor, resistance, critical hits, friendly fire, and distance attenuation belong in a separate resolver before `ReceiveDamage`.
+- `HealthChanged` and `HealthDepleted` describe health state only.
+- `DamageReceived` and `Killed` carry combat context and are the appropriate source for hit reactions and player-death relays.
+
+## Temporary Wall Run Prototype
+
+### Status
+
+The wall-run prototype is isolated under `Assets/Scipts/Temporary/WallRunPrototype`. It is not connected to `ThirdPersonController`, does not move the player by itself, and has not been validated in a Unity scene. It must remain a temporary prototype until its detection, movement, and animation behavior can be tested.
+
+### Purpose
+
+The prototype detects explicitly marked wall-run surfaces and calculates wall-running, passive wall-sliding, and wall-jump velocities. It does not change global gravity or align the character controller's up axis to the wall. The player's visual model can later use animation, lean, and IK to appear planted against the wall while the collision capsule remains upright.
+
+### Main Scripts
+
+- `WallRunSettings.cs`
+  - ScriptableObject containing detection, running, sliding, adhesion, cooldown, and wall-jump tuning.
+- `WallRunnableSurface.cs`
+  - Marker placed on walls that explicitly permit wall running.
+  - Supports bidirectional or authored one-way running and per-surface entry-speed overrides.
+- `WallRunDetector.cs`
+  - Uses upper and lower side sphere casts to reject narrow edges and invalid walls.
+  - Uses `transform.up` as the character-relative up direction and has no direct dependency on `GravitySystem`.
+- `WallRunMotor.cs`
+  - Owns the temporary `Inactive`, `Running`, `Sliding`, and `Cooldown` state machine.
+  - Produces a `WallRunMotion` velocity result but never calls `CharacterController.Move`.
+- `WallRunDebugView.cs`
+  - Draws the latest detected contact point and wall normal when the object is selected.
+
+### Intended Integration
+
+1. The character controller supplies grounded state, current velocity, world-space desired movement direction, input presence, jump input, and delta time to `WallRunMotor.Tick`.
+2. When `WallRunMotion.OverridesNormalMovement` is true, the normal gravity and movement calculation is skipped for that frame.
+3. `ThirdPersonController` remains the only component that calls `CharacterController.Move`.
+4. Animator parameters and visual-model lean are driven from `WallRunMotor.State` and `WallRunContact.Side`.
+5. Formal integration must be documented here only after scene validation succeeds.
+
 ## Interaction System
 
 ### Purpose
@@ -227,6 +330,9 @@ The project uses Unity Starter Assets for character movement, camera control, in
 
 - `Assets/StarterAssets/ThirdPersonController/Scripts/ThirdPersonController.cs`
 - `Assets/StarterAssets/InputSystem/StarterAssetsInputs.cs`
+- `Assets/Scipts/PlayerMode/PlayerMovementMode.cs`
+- `Assets/Scipts/PlayerMode/PlayerMovementModeController.cs`
+- `Assets/Scipts/PlayerMode/SideScrollModeZone.cs`
 
 ### Notes
 
@@ -236,6 +342,18 @@ The project uses Unity Starter Assets for character movement, camera control, in
 - Character movement is projected onto the plane perpendicular to `GravitySystem.Up`.
 - Ground probing, jumping, falling, moving-platform probing, character rotation, and camera yaw all use the current gravity frame instead of assuming world Y is up.
 - `SetGameplayInputEnabled` and `ResetGravityVelocity` are used by the gravity transition sequence to safely suspend normal control.
+- `PlayerMovementModeController` switches the player between normal `ThirdPerson3D` movement and `SideScroll2D` movement.
+- `PlayerMovementModeController.SetMode` ignores requests for the already active mode, so repeated trigger contacts do not restart camera priorities or reset controller state.
+- `PlayerMovementModeController` can temporarily disable `ThirdPersonController` gameplay input after a mode change. `SideScrollModeZone.Input Lock Duration` configures this optional pause and defaults to `0`.
+- `SideScrollModeZone` is a trigger volume for 2D side-scroll segments. It supports three zone types:
+  - `EnterOnly`: entering selects `SideScroll2D` and exiting does nothing. Use this for an entrance trigger when a separate exit trigger restores 3D.
+  - `Area`: entering selects `SideScroll2D` and exiting restores `ThirdPerson3D`. Use this only when the trigger volume covers the full 2D gameplay section.
+  - `DirectionalGate`: the trigger behaves like a boundary plane. Exiting on the positive `Gate Right Direction` side selects `SideScroll2D`; exiting on the negative side restores `ThirdPerson3D`.
+- In `SideScroll2D`, `ThirdPersonController` keeps gravity, jumping, moving platforms, footsteps, and character-controller movement active, but reads only horizontal input. `move.y` is ignored, so W/S no longer move the player.
+- Movement-mode changes clear look input only. Movement input is preserved so crossing a mode trigger does not create a one-frame stop.
+- Optional mode-change input locks use `ThirdPersonController.SetGameplayInputEnabled`, which freezes normal controller updates during the configured pause. Use a dedicated sequence or cutscene system for longer authored performances that need camera animation, UI, dialogue, or player repositioning.
+- In `SideScroll2D`, camera look rotation is skipped. The 2D Cinemachine virtual camera should be driven through `PlayerMovementModeController` camera priorities, with `LookAt = None`, `Aim = Do Nothing`, and a fixed side-view or fixed angled 2D framing.
+- The side-scroll movement axis is configured by `PlayerMovementModeController.Side Scroll Right Direction` and projected onto the plane perpendicular to `GravitySystem.Up`.
 
 ## Gravity System
 
