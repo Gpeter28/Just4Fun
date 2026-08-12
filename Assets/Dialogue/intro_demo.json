@@ -1,0 +1,39 @@
+{
+  "id": "intro_demo",
+  "start": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "speaker": "NPC",
+      "text": "你终于来了。",
+      "next": "ask_help"
+    },
+    {
+      "id": "ask_help",
+      "speaker": "NPC",
+      "text": "要帮我打开这扇门吗？",
+      "choices": [
+        {
+          "text": "好",
+          "next": "accept_help"
+        },
+        {
+          "text": "先等等",
+          "next": "refuse_help"
+        }
+      ]
+    },
+    {
+      "id": "accept_help",
+      "speaker": "NPC",
+      "text": "太好了，我会记住这个选择。",
+      "next": "end"
+    },
+    {
+      "id": "refuse_help",
+      "speaker": "NPC",
+      "text": "没关系，准备好了再来找我。",
+      "next": "end"
+    }
+  ]
+}

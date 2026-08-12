@@ -1,0 +1,111 @@
+{
+  "id": "intro_gate_sequence",
+  "duration": 6.0,
+  "tracks": [
+    {
+      "id": "main_camera",
+      "type": "camera",
+      "clips": [
+        {
+          "id": "camera_cut_start",
+          "type": "camera_cut",
+          "start_time": 0.0,
+          "duration": 0.0,
+          "position": [0.0, 3.0, -8.0],
+          "rotation": [15.0, 0.0, 0.0]
+        },
+        {
+          "id": "camera_move_gate",
+          "type": "camera_move",
+          "start_time": 0.5,
+          "duration": 2.0,
+          "position": [2.0, 3.5, -7.5],
+          "rotation": [18.0, 0.0, 0.0],
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "npc_guard",
+      "type": "actor",
+      "clips": [
+        {
+          "id": "spawn_npc_guard",
+          "type": "spawn_actor",
+          "start_time": 0.25,
+          "duration": 0.0,
+          "target_id": "npc_guard",
+          "prefab_id": "npc_guard",
+          "position": [2.0, 0.0, 1.0],
+          "rotation": [0.0, 180.0, 0.0]
+        },
+        {
+          "id": "move_npc_guard",
+          "type": "move_actor",
+          "start_time": 1.0,
+          "duration": 1.5,
+          "target_id": "npc_guard",
+          "position": [3.5, 0.0, 1.0],
+          "rotation": [0.0, 180.0, 0.0],
+          "ease": "smooth"
+        }
+      ]
+    },
+    {
+      "id": "gate_vfx",
+      "type": "vfx",
+      "clips": [
+        {
+          "id": "spawn_gate_vfx",
+          "type": "spawn_vfx",
+          "start_time": 2.25,
+          "duration": 2.0,
+          "prefab_id": "gate_open_vfx",
+          "position": [4.0, 1.0, 0.0],
+          "rotation": [0.0, 0.0, 0.0]
+        }
+      ]
+    },
+    {
+      "id": "sound_effects",
+      "type": "sfx",
+      "clips": [
+        {
+          "id": "play_gate_sfx",
+          "type": "play_sfx",
+          "start_time": 2.25,
+          "duration": 0.0,
+          "audio_id": "gate_open",
+          "volume": 1.0
+        }
+      ]
+    },
+    {
+      "id": "music",
+      "type": "music",
+      "clips": [
+        {
+          "id": "play_intro_music",
+          "type": "play_music",
+          "start_time": 0.0,
+          "duration": 0.0,
+          "audio_id": "intro_music",
+          "volume": 0.6
+        }
+      ]
+    },
+    {
+      "id": "dialogue",
+      "type": "dialogue",
+      "clips": [
+        {
+          "id": "start_intro_dialogue",
+          "type": "start_dialogue",
+          "start_time": 3.0,
+          "duration": 0.0,
+          "dialogue_id": "intro_demo"
+        }
+      ]
+    }
+  ]
+}

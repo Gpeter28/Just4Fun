@@ -5,6 +5,10 @@ using System;
 
 namespace Just4Fun.Events
 {
+    public sealed class EventKey<TPayload>
+    {
+    }
+
     public sealed class GameEventSystem : MonoBehaviour
     {
         private readonly Dictionary<Type, Delegate> eventHandlers = new();
@@ -91,6 +95,122 @@ namespace Just4Fun.Events
                     Debug.LogException(exception, this);
                 }
             }
+        }
+    }
+
+    public sealed class TestGameEventSystem : MonoBehaviour
+    {
+        private readonly Dictionary<object, Delegate> eventHandlers = new();
+
+        private static readonly EventKey<(
+            GameObject attacker,
+            GameObject target,
+            float damage,
+            Vector3 hitPoint)> DamageReceived = new();
+
+        public void Subscribe<TPayload>(EventKey<TPayload> eventKey, Action<TPayload> handler)
+        {
+            if (eventKey == null)
+                throw new ArgumentNullException(nameof(eventKey));
+
+            if (handler == null)
+                throw new ArgumentNullException(nameof(handler));
+
+            if (eventHandlers.TryGetValue(eventKey, out Delegate existingHandlers))
+            {
+                eventHandlers[eventKey] = Delegate.Combine(existingHandlers, handler);
+                return;
+            }
+
+            eventHandlers.Add(eventKey, handler);
+        }
+
+        public void Unsubscribe<TPayload>(EventKey<TPayload> eventKey, Action<TPayload> handler)
+        {
+            if (eventKey == null)
+                throw new ArgumentNullException(nameof(eventKey));
+
+            if (handler == null)
+                throw new ArgumentNullException(nameof(handler));
+
+            if (!eventHandlers.TryGetValue(eventKey, out Delegate existingHandlers))
+                return;
+
+            Delegate remainingHandlers = Delegate.Remove(existingHandlers, handler);
+            if (remainingHandlers == null)
+            {
+                eventHandlers.Remove(eventKey);
+                return;
+            }
+
+            eventHandlers[eventKey] = remainingHandlers;
+        }
+
+        public void Publish<TPayload>(EventKey<TPayload> eventKey, TPayload eventData)
+        {
+            if (eventKey == null)
+                throw new ArgumentNullException(nameof(eventKey));
+
+            if (!eventHandlers.TryGetValue(eventKey, out Delegate handlers))
+                return;
+
+            Delegate[] invocationList = handlers.GetInvocationList();
+            for (int i = 0; i < invocationList.Length; i++)
+            {
+                try
+                {
+                    ((Action<TPayload>)invocationList[i]).Invoke(eventData);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception, this);
+                }
+            }
+        }
+
+        [ContextMenu(nameof(TestFunc))]
+        public void TestFunc()
+        {
+            Action<(GameObject attacker, GameObject target, float damage, Vector3 hitPoint)> handler =
+                OnDamageReceived;
+
+            Action<(GameObject attacker, GameObject target, float damage)> handler2 =
+                OnDamageReceived2;
+
+            Subscribe(DamageReceived, handler);
+
+            Publish(
+                DamageReceived,
+                (
+                    attacker: gameObject,
+                    target: gameObject,
+                    damage: 25f,
+                    hitPoint: transform.position));
+
+            Unsubscribe(DamageReceived, handler);
+        }
+
+        private void OnDamageReceived(
+            (GameObject attacker, GameObject target, float damage, Vector3 hitPoint) eventData)
+        {
+            Debug.Log(
+                $"{eventData.attacker.name} dealt {eventData.damage} damage to " +
+                $"{eventData.target.name} at {eventData.hitPoint}.",
+                this);
+        }
+
+        private void OnDamageReceived2(
+            (GameObject attacker, GameObject target, float damage) eventData)
+        {
+            Debug.Log(
+                $"{eventData.attacker.name} dealt {eventData.damage} damage to " +
+                $"{eventData.target.name}",
+                this);
+        }
+
+        private void OnDestroy()
+        {
+            eventHandlers.Clear();
         }
     }
 }

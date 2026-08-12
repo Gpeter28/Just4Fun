@@ -2,6 +2,54 @@
 
 This document describes the gameplay systems currently present in the project, how to use them, and how their logic is organized. Update this file whenever a system is added, removed, or meaningfully changed.
 
+## Generated Map Display
+
+### Purpose
+
+The generated map display creates a connected room graph, prints its nodes and edges to the Unity Console, and renders the same graph inside the `MapSelectWindow` UI Prefab.
+
+### Main Scripts
+
+- `Assets/Scipts/MapGen/MapGeneration.cs`
+  - `StandardMap` owns the map-generation logic and topology.
+  - Generates a start node on row 0, ordinary room nodes on rows 1 through 13, and a boss node on row 14.
+  - Exposes all generated points through `GetAllPoints()`.
+  - Prints a row grid and every parent-to-child connection after generation.
+- `Assets/Scipts/MapGen/MapPoint.cs`
+  - Stores a node coordinate plus its parent and child relationships.
+- `Assets/Scipts/MapGen/MapCoord.cs`
+  - Stores and compares column/row coordinates.
+- `Assets/Scipts/MapGen/MapSelectWindowMapRenderer.cs`
+  - Is attached to `Assets/UI/MapSelectWindow.prefab`.
+  - Creates a regenerate button and a new `StandardMap` when the UI starts.
+  - Fits every node into the current window rectangle and draws parent-to-child connections with non-raycastable UI images.
+  - Draws connections before nodes so nodes remain visible above the lines.
+  - Waits for the Canvas layout before the initial draw and redraws the current map when the window dimensions change.
+  - Locks third-person camera look input and unlocks the cursor while the window is active, then restores the previous input and cursor state when the window closes.
+  - Creates an Input System UI EventSystem when the scene does not already provide one.
+
+### Runtime Flow
+
+1. `MapSelectWindowMapRenderer.OnEnable` locks camera look input, shows the cursor, and preserves the previous states for restoration.
+2. After the Canvas completes its first layout pass, the renderer constructs a `StandardMap`.
+3. `StandardMap` generates paths and connects the start and boss nodes.
+4. `StandardMap.PrintThisMap` sends the row grid and complete edge list to the Unity Console.
+5. The renderer calculates one UI position for every generated coordinate.
+6. The renderer creates line images for every edge, followed by one image for every node.
+7. Start, ordinary, and boss nodes use separate configurable colors.
+8. Clicking `Regenerate Map` creates a normal unrestricted random map.
+9. During the temporary `CenterGrid` verification, clicking `CenterGrid Test` alternates between a left-heavy map (columns 5-6 forced empty before centering) and a right-heavy map (columns 0-1 forced empty before centering), then redraws it.
+10. Disabling the window restores the previous camera-look and cursor states.
+
+### Prefab Setup
+
+- Add `MapSelectWindow.prefab` under a Canvas with a non-zero `RectTransform` size.
+- Layout padding, node size, line width, button layout, and colors are serialized on `MapSelectWindowMapRenderer`.
+- Generated objects are placed under a runtime-only child named `GeneratedMap`.
+- The runtime buttons are named `RegenerateMapButton` and `CenterGridTestButton`, and both remain above the generated drawing layer.
+- Call `GenerateAndRender()` to discard the current runtime drawing and generate a new map.
+- `StandardMap.TestCreateCenterGridMap` and its `Test...` helpers are temporary verification support kept separate from the normal constructor and generation methods. The runtime `CenterGrid Test` button alternates fixed left-heavy and right-heavy test graphs so the Console output always demonstrates a one-column shift.
+
 ## Project Conventions
 
 - Runtime gameplay code is written in C#.
@@ -23,6 +71,7 @@ The game event system broadcasts important facts across otherwise independent ga
   - Provides type-safe `Subscribe`, `Unsubscribe`, and `Publish` operations.
   - Publishes synchronously using a snapshot of the current subscribers.
   - Isolates subscriber exceptions so one failing subscriber does not prevent the remaining subscribers from running.
+  - Also contains the isolated `TestGameEventSystem` example, which demonstrates using typed event keys and named `ValueTuple` payloads when an event needs several parameters without a dedicated payload class.
 
 ### Communication Rules
 
@@ -172,6 +221,9 @@ The interaction system lets the player press `F` near configured objects to trig
 - `Assets/Scipts/Interaction/GravityChangeInteractionHandler.cs`
   - Handles `InteractionType.GravityChange`.
   - Finds `GravityChangePoint` from the interaction target and asks it to begin a gravity transition for the interactor.
+- `Assets/Scipts/Dialogue/DialogueInteractionHandler.cs`
+  - Handles `InteractionType.Dialogue`.
+  - Uses `InteractionContext.Id` as the dialogue config id and asks `DialogueSystem` to start it.
 
 ### Scene Setup
 
@@ -247,6 +299,7 @@ Canvas
 7. `Interactable` creates an `InteractionContext`.
 8. `InteractionManager.TryHandle` dispatches the context by `InteractionType`.
 9. The matching handler performs the behavior.
+10. If a handler disables `PlayerInteractor`, the current update stops before refreshing candidates again.
 
 ### Extension Rules
 
@@ -256,6 +309,253 @@ Canvas
   - Add a handler class implementing `IInteractionHandler`.
   - Register the handler from `InteractionManager.RegisterDefaultHandlers`.
   - Update this `System.md` entry with usage and logic notes.
+
+## Dialogue System
+
+### Purpose
+
+The dialogue system is a lightweight demo text and branching system. It reads all dialogue content from JSON configs, displays the active speaker/text through a UI component, and supports choice nodes that branch to different next nodes.
+
+The system intentionally keeps the JSON schema small for demo use. It does not implement variables, conditions, localization tables, save state, or authored cutscene timelines.
+
+### Main Scripts
+
+- `Assets/Scipts/Dialogue/DialogueSystem.cs`
+  - Scene singleton used to load dialogue configs and run the active dialogue.
+  - Starts dialogue by id through `StartDialogue`.
+  - Tracks the current config, current node, and selected choice.
+  - Raises local events for dialogue start, node change, choice selection, and dialogue end.
+  - Optionally disables `ThirdPersonController` gameplay input and `PlayerInteractor` interaction while dialogue is active.
+- `Assets/Scipts/Dialogue/DialogueUI.cs`
+  - Displays the current speaker and body text using TMP.
+  - Builds choice buttons from the current node's configured choices.
+  - Highlights the currently selected choice for keyboard navigation.
+  - Contains no authored dialogue text; visible dialogue content comes from config data.
+- `Assets/Scipts/Dialogue/DialogueConfigParser.cs`
+  - Parses the project's dialogue JSON format into runtime config objects.
+  - Supports `id`, `start`, `nodes`, `speaker`, `text`, `next`, and `choices`.
+- `Assets/Scipts/Dialogue/DialogueConfig.cs`
+- `Assets/Scipts/Dialogue/DialogueNode.cs`
+- `Assets/Scipts/Dialogue/DialogueChoice.cs`
+- `Assets/Scipts/Dialogue/DialogueInteractionHandler.cs`
+  - Connects `InteractionType.Dialogue` interactables to `DialogueSystem`.
+
+### Config Format
+
+Dialogue files are JSON text assets, typically stored under `Assets/Dialogue`.
+
+```json
+{
+  "id": "intro_demo",
+  "start": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "speaker": "NPC",
+      "text": "你终于来了。",
+      "next": "ask_help"
+    },
+    {
+      "id": "ask_help",
+      "speaker": "NPC",
+      "text": "要帮我打开这扇门吗？",
+      "choices": [
+        {
+          "text": "好",
+          "next": "accept_help"
+        },
+        {
+          "text": "先等等",
+          "next": "refuse_help"
+        }
+      ]
+    },
+    {
+      "id": "accept_help",
+      "speaker": "NPC",
+      "text": "太好了。",
+      "next": "end"
+    }
+  ]
+}
+```
+
+Rules:
+
+- Config file names must use a single extension dot, such as `intro_demo.json`; do not use names such as `intro_demo.dialogue.txt`.
+- Use `_` to separate words in file names, dialogue ids, and node ids.
+- The root JSON object contains `id`, optional `start`, and `nodes`.
+- `nodes` is an array. Every node must have an `id`.
+- `choices` is optional. Each choice has visible `text` and a `next` node id.
+- `"next": "end"`, an empty next value, or a missing next value ends the dialogue.
+- If `start` is omitted, the parser looks for a node named `start`.
+
+### Scene Setup
+
+1. Add one active scene object named `DialogueSystem` and attach `DialogueSystem`.
+2. Assign every `TextAsset` dialogue config to `Dialogue Configs`.
+3. Create a dialogue Canvas panel with:
+   - A `CanvasGroup` on the panel root.
+   - TMP text for speaker.
+   - TMP text for body.
+   - A choices container.
+   - One inactive UI `Button` template with a TMP text child.
+4. Attach `DialogueUI` to the panel root and assign those references.
+5. Assign the `DialogueUI` reference to `DialogueSystem`.
+
+### Interaction Setup
+
+1. Add `Interactable` to the NPC, terminal, or trigger object.
+2. Set `Interaction Type = Dialogue`.
+3. Set `Interaction Id` to the dialogue config id, such as `intro_demo`.
+4. Ensure `InteractionManager` is present; it registers `DialogueInteractionHandler` by default.
+
+### Runtime Flow
+
+1. `DialogueSystem.Awake` parses its assigned dialogue text assets into configs keyed by id.
+2. The player presses `F` on an `InteractionType.Dialogue` interactable.
+3. `DialogueInteractionHandler` asks `DialogueSystem` to start the config matching `InteractionContext.Id`.
+4. `DialogueSystem` optionally disables player movement and interaction.
+5. `DialogueUI` displays the current node's speaker and text.
+6. For a normal node, Space, Enter, F, or left mouse advances to `next`.
+7. For a choice node, W/Up and S/Down change selection; Space, Enter, F, or clicking a choice button confirms.
+8. The selected choice jumps to its configured `next` node.
+9. End nodes close the UI and restore movement/interaction.
+
+### Cutscene Boundary
+
+DialogueSystem owns text, choices, and dialogue progression only. Future cutscene or sequence systems should own camera animation, authored movement, animation triggers, black screens, and longer input locks. They can coordinate with dialogue through `DialogueStarted`, `DialogueNodeChanged`, `DialogueChoiceSelected`, and `DialogueEnded`.
+
+## Sequence System
+
+### Purpose
+
+The sequence system is a lightweight demo cutscene and staging system. It reads JSON sequence configs, displays and edits them through a simple Unity editor timeline window, and plays configured tracks at runtime. It is designed for authored demo moments such as spawning actors, moving cameras, spawning VFX, playing SFX/music, and starting dialogue.
+
+The system intentionally does not replace Unity Timeline. It keeps data in JSON so demo sequences can be read, modified, saved, and versioned as text assets.
+
+### Main Scripts
+
+- `Assets/Scipts/Sequence/SequenceSystem.cs`
+  - Scene singleton for sequence playback.
+  - Owns global `Edit` and `Runtime` modes.
+  - Loads assigned sequence JSON `TextAsset` files.
+  - Stores object, prefab, and audio bindings used by runtime clips.
+  - Starts playback through `PlaySequence`.
+  - Allows runtime config modification through `UpsertSequence`.
+- `Assets/Scipts/Sequence/SequenceDirector.cs`
+  - Plays one `SequenceConfig`.
+  - Tracks current time, executed instant clips, and interpolation start snapshots.
+  - Evaluates continuous clips such as `camera_move` and `move_actor`.
+- `Assets/Scipts/Sequence/SequenceRuntimeContext.cs`
+  - Resolves bound scene objects, prefabs, audio clips, camera, and dialogue interactor.
+  - Owns runtime commands such as prefab spawn, SFX playback, music playback, and dialogue start.
+- `Assets/Scipts/Sequence/SequenceConfig.cs`
+  - JSON-backed data model for sequence, tracks, and clips.
+- `Assets/Scipts/Sequence/SequenceJsonUtility.cs`
+  - Parses and serializes sequence JSON.
+  - Converts snake_case clip and track type names into C# enum values.
+  - Converts JSON float arrays into Unity `Vector3`.
+- `Assets/Scipts/Sequence/SequenceBinding.cs`
+  - Serializable scene object, prefab, and audio binding entries.
+- `Assets/Scipts/Sequence/SequenceParticipant.cs`
+  - Optional component for individual scene objects that need a stable sequence binding id.
+  - Supports per-object `Edit` and `Runtime` modes.
+- `Assets/Scipts/Sequence/Editor/SequenceEditorWindow.cs`
+  - Opens from `Window > Just4Fun > Sequence Editor`.
+  - Loads a sequence JSON asset.
+  - Displays tracks and clips on a simple timeline.
+  - Edits selected clip fields and saves them back to JSON.
+  - In Play Mode, can ask `SequenceSystem` to play the edited config from a selected start time.
+
+### Modes
+
+- Global mode:
+  - `Edit`: authoring mode. `SequenceSystem.Update` does not advance playback.
+  - `Runtime`: playback mode. `SequenceDirector.Tick` advances the active sequence.
+- Per-object mode:
+  - `SequenceParticipant` exposes `Edit` and `Runtime` state for a selected bound object.
+  - The editor window shows mode controls when the current Unity selection has a `SequenceParticipant`.
+
+### Config Format
+
+Sequence files are JSON text assets stored under `Assets/Sequences`. File names must use a single extension dot and `_` word separators, such as `intro_gate_sequence.json`.
+
+```json
+{
+  "id": "intro_gate_sequence",
+  "duration": 6.0,
+  "tracks": [
+    {
+      "id": "main_camera",
+      "type": "camera",
+      "clips": [
+        {
+          "id": "camera_move_gate",
+          "type": "camera_move",
+          "start_time": 0.5,
+          "duration": 2.0,
+          "position": [2.0, 3.5, -7.5],
+          "rotation": [18.0, 0.0, 0.0],
+          "ease": "smooth"
+        }
+      ]
+    }
+  ]
+}
+```
+
+Rules:
+
+- Use `_` to separate words in file names, sequence ids, track ids, clip ids, target ids, prefab ids, audio ids, and dialogue ids.
+- Track `type` values include `actor`, `camera`, `vfx`, `sfx`, `music`, and `dialogue`.
+- Clip `type` values include `spawn_actor`, `set_actor_active`, `move_actor`, `camera_cut`, `camera_move`, `spawn_vfx`, `play_sfx`, `play_music`, and `start_dialogue`.
+- `position` and `rotation` use three-number arrays.
+- `target_id` resolves a scene object binding or a spawned object registered by a previous clip.
+- `prefab_id` resolves a prefab binding configured on `SequenceSystem`.
+- `audio_id` resolves an audio binding configured on `SequenceSystem`.
+- `dialogue_id` resolves a dialogue config id loaded by `DialogueSystem`.
+
+### Scene Setup
+
+1. Add one active scene object named `SequenceSystem` and attach `SequenceSystem`.
+2. Assign sequence JSON assets to `Sequence Configs`.
+3. Configure scene object bindings:
+   - `id`: stable binding id used by clips.
+   - `target`: scene object.
+4. Configure prefab bindings for `spawn_actor` and `spawn_vfx`.
+5. Configure audio bindings for `play_sfx` and `play_music`.
+6. Assign:
+   - `Sequence Camera`: camera controlled by camera clips. If empty, runtime uses `Camera.main`.
+   - `Sfx Source`: `AudioSource` for one-shot SFX.
+   - `Music Source`: `AudioSource` for BGM.
+   - `Dialogue Interactor`: player or object passed to `DialogueSystem.StartDialogue`.
+7. Optionally add `SequenceParticipant` to scene objects that should self-register by binding id.
+
+### Runtime Flow
+
+1. `SequenceSystem.Awake` rebuilds object, prefab, and audio bindings.
+2. `SequenceSystem.Awake` parses assigned JSON configs into memory.
+3. A caller invokes `SequenceSystem.Instance.PlaySequence(sequence_id)`.
+4. `SequenceSystem` switches to `Runtime` mode.
+5. `SequenceDirector` advances time and evaluates tracks.
+6. Instant clips execute once when current time reaches `start_time`.
+7. Continuous clips interpolate during their configured time span.
+8. Playback stops when current time reaches `duration`.
+
+### Editor Flow
+
+1. Open `Window > Just4Fun > Sequence Editor`.
+2. Assign a JSON sequence asset.
+3. Inspect tracks and clips on the timeline.
+4. Select a clip to edit common JSON fields.
+5. Click `Save JSON` to write changes back to the asset.
+6. Enter Play Mode with a configured `SequenceSystem`.
+7. Click `Play In Runtime` to play the loaded config from the configured preview start time.
+
+### Dialogue Boundary
+
+`start_dialogue` clips call `DialogueSystem.StartDialogue`. Sequence playback does not currently wait for dialogue completion. Future wait behavior should be added as a dedicated clip type such as `wait_dialogue_end`, using `DialogueSystem.DialogueEnded` as the resume signal.
 
 ## Elevator System
 

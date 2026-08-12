@@ -92,6 +92,11 @@ namespace Just4Fun.Interaction
             if (WasInteractPressed() && currentInteractable != null)
             {
                 currentInteractable.Interact(gameObject);
+                if (!interactionEnabled)
+                {
+                    return;
+                }
+
                 previousSelection = currentInteractable;
                 RefreshInteractionCandidates();
                 RestoreSelection(previousSelection);

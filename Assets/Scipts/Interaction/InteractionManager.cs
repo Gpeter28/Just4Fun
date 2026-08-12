@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Just4Fun.Dialogue;
 using UnityEngine;
 
 namespace Just4Fun.Interaction
@@ -83,6 +84,7 @@ namespace Just4Fun.Interaction
             handlers.Clear();
             Register(new ElevatorInteractionHandler());
             Register(new PickupInteractionHandler());
+            Register(new DialogueInteractionHandler());
             Register(new GravityChangeInteractionHandler());
         }
     }
