@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Dialogue
@@ -16,7 +17,7 @@ namespace Just4Fun.Dialogue
 
             if (textAsset.name.Contains("."))
             {
-                Debug.LogWarning($"Dialogue config '{textAsset.name}' has multiple name separators. Use '_' between words and keep only the .json extension.");
+                DebugLogger.UnityWarning($"Dialogue config '{textAsset.name}' has multiple name separators. Use '_' between words and keep only the .json extension.");
                 return false;
             }
 
@@ -33,13 +34,13 @@ namespace Just4Fun.Dialogue
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"Dialogue config {sourceName} is not valid JSON. {exception.Message}");
+                DebugLogger.UnityWarning($"Dialogue config {sourceName} is not valid JSON. {exception.Message}");
                 return false;
             }
 
             if (jsonConfig == null || string.IsNullOrWhiteSpace(jsonConfig.id))
             {
-                Debug.LogWarning($"Dialogue config {sourceName} has no id.");
+                DebugLogger.UnityWarning($"Dialogue config {sourceName} has no id.");
                 return false;
             }
 
@@ -57,7 +58,7 @@ namespace Just4Fun.Dialogue
             List<DialogueNodeJson> jsonNodes = jsonConfig.nodes;
             if (jsonNodes == null || jsonNodes.Count == 0)
             {
-                Debug.LogWarning($"Dialogue config {config.Id} has no nodes.");
+                DebugLogger.UnityWarning($"Dialogue config {config.Id} has no nodes.");
                 return false;
             }
 
@@ -66,7 +67,7 @@ namespace Just4Fun.Dialogue
                 DialogueNodeJson jsonNode = jsonNodes[i];
                 if (jsonNode == null || string.IsNullOrWhiteSpace(jsonNode.id))
                 {
-                    Debug.LogWarning($"Dialogue config {config.Id} has a node with no id.");
+                    DebugLogger.UnityWarning($"Dialogue config {config.Id} has a node with no id.");
                     continue;
                 }
 
@@ -101,11 +102,53 @@ namespace Just4Fun.Dialogue
 
             if (!config.TryGetNode(config.Start, out _))
             {
-                Debug.LogWarning($"Dialogue config {config.Id} has no start node '{config.Start}'.");
+                DebugLogger.UnityWarning($"Dialogue config {config.Id} has no start node '{config.Start}'.");
                 return false;
             }
 
+            ValidateNodeLinks(config);
             return true;
+        }
+
+        private static void ValidateNodeLinks(DialogueConfig config)
+        {
+            foreach (KeyValuePair<string, DialogueNode> pair in config.Nodes)
+            {
+                DialogueNode node = pair.Value;
+                if (node.HasChoices)
+                {
+                    for (int i = 0; i < node.Choices.Count; i++)
+                    {
+                        ValidateNextNode(config, node.Id, node.Choices[i].Next, $"choice[{i}]");
+                    }
+
+                    continue;
+                }
+
+                ValidateNextNode(config, node.Id, node.Next, "next");
+            }
+        }
+
+        private static void ValidateNextNode(DialogueConfig config, string nodeId, string nextNodeId, string linkName)
+        {
+            if (string.IsNullOrWhiteSpace(nextNodeId))
+            {
+                DebugLogger.UnityWarning(
+                    $"Dialogue '{config.Id}' node '{nodeId}' has no {linkName}; " +
+                    "the dialogue will end when this link is followed.");
+                return;
+            }
+
+            if (string.Equals(nextNodeId, "end", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (!config.TryGetNode(nextNodeId, out _))
+            {
+                DebugLogger.UnityWarning(
+                    $"Dialogue '{config.Id}' node '{nodeId}' {linkName} points to missing node '{nextNodeId}'.");
+            }
         }
 
         [Serializable]

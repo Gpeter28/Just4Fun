@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Just4Fun.Dialogue;
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Sequence
@@ -55,7 +56,7 @@ namespace Just4Fun.Sequence
         {
             if (string.IsNullOrWhiteSpace(prefabId) || !prefabs.TryGetValue(prefabId, out GameObject prefab) || prefab == null)
             {
-                Debug.LogWarning($"Sequence prefab '{prefabId}' was not found.");
+                DebugLogger.UnityWarning($"Sequence prefab '{prefabId}' was not found.");
                 return null;
             }
 
@@ -90,7 +91,7 @@ namespace Just4Fun.Sequence
         {
             if (DialogueSystem.Instance == null)
             {
-                Debug.LogWarning("Sequence tried to start dialogue, but no DialogueSystem exists.");
+                DebugLogger.UnityWarning("Sequence tried to start dialogue, but no DialogueSystem exists.");
                 return;
             }
 

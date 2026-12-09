@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Just4Fun.Utils;
 using UnityEngine;
 using System;
 
@@ -19,7 +20,7 @@ namespace Just4Fun.Events
         {
             if (Instance != null && Instance != this)
             {
-                Debug.LogWarning($"Duplicate {nameof(GameEventSystem)} found. Destroying {name}.", this);
+                DebugLogger.UnityWarning($"Duplicate {nameof(GameEventSystem)} found. Destroying {name}.", this);
                 Destroy(gameObject);
                 return;
             }
@@ -92,7 +93,7 @@ namespace Just4Fun.Events
                 }
                 catch (Exception exception)
                 {
-                    Debug.LogException(exception, this);
+                    DebugLogger.UnityException(exception, this);
                 }
             }
         }
@@ -163,7 +164,7 @@ namespace Just4Fun.Events
                 }
                 catch (Exception exception)
                 {
-                    Debug.LogException(exception, this);
+                    DebugLogger.UnityException(exception, this);
                 }
             }
         }
@@ -193,7 +194,7 @@ namespace Just4Fun.Events
         private void OnDamageReceived(
             (GameObject attacker, GameObject target, float damage, Vector3 hitPoint) eventData)
         {
-            Debug.Log(
+            DebugLogger.UnityLog(
                 $"{eventData.attacker.name} dealt {eventData.damage} damage to " +
                 $"{eventData.target.name} at {eventData.hitPoint}.",
                 this);
@@ -202,7 +203,7 @@ namespace Just4Fun.Events
         private void OnDamageReceived2(
             (GameObject attacker, GameObject target, float damage) eventData)
         {
-            Debug.Log(
+            DebugLogger.UnityLog(
                 $"{eventData.attacker.name} dealt {eventData.damage} damage to " +
                 $"{eventData.target.name}",
                 this);

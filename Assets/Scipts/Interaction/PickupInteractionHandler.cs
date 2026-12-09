@@ -1,3 +1,4 @@
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Interaction
@@ -22,11 +23,11 @@ namespace Just4Fun.Interaction
         {
             if (context.Target == null)
             {
-                Debug.LogWarning($"Interaction '{context.Id}' could not find a pickup target.", context.Interactable);
+                DebugLogger.UnityWarning($"Interaction '{context.Id}' could not find a pickup target.", context.Interactable);
                 return false;
             }
 
-            Debug.Log($"Picked up '{context.Id}'.", context.Target);
+            DebugLogger.UnityLog($"Picked up '{context.Id}'.", context.Target);
 
             if (destroyPickedObject)
             {

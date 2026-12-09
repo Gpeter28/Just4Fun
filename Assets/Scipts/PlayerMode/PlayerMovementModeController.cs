@@ -1,4 +1,4 @@
-using Cinemachine;
+
 using System.Collections;
 using StarterAssets;
 using UnityEngine;
@@ -14,8 +14,8 @@ namespace Just4Fun.PlayerMode
 
         [Header("References")]
         [SerializeField] private ThirdPersonController thirdPersonController;
-        [SerializeField] private CinemachineVirtualCamera thirdPersonCamera;
-        [SerializeField] private CinemachineVirtualCamera sideScrollCamera;
+        [SerializeField] private Unity.Cinemachine.CinemachineVirtualCamera thirdPersonCamera;
+        [SerializeField] private Unity.Cinemachine.CinemachineVirtualCamera sideScrollCamera;
 
         [Header("Camera Priority")]
         [SerializeField] private int activeCameraPriority = 20;

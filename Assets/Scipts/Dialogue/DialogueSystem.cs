@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Just4Fun.Interaction;
+using Just4Fun.Utils;
 using StarterAssets;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM
@@ -36,7 +37,7 @@ namespace Just4Fun.Dialogue
         {
             if (Instance != null && Instance != this)
             {
-                Debug.LogWarning($"Multiple {nameof(DialogueSystem)} instances found. Destroying {name}.", this);
+                DebugLogger.UnityWarning($"Multiple {nameof(DialogueSystem)} instances found. Destroying {name}.", this);
                 Destroy(gameObject);
                 return;
             }
@@ -66,19 +67,25 @@ namespace Just4Fun.Dialogue
 
         public bool StartDialogue(string dialogueId, GameObject interactor)
         {
+            if (IsPlaying)
+            {
+                DebugLogger.UnityWarning(
+                    $"Cannot start dialogue '{dialogueId}' while dialogue '{currentConfig.Id}' is already playing.",
+                    this);
+                return false;
+            }
+
             if (string.IsNullOrWhiteSpace(dialogueId))
             {
-                Debug.LogWarning("Cannot start dialogue with an empty id.", this);
+                DebugLogger.UnityWarning("Cannot start dialogue with an empty id.", this);
                 return false;
             }
 
             if (!configs.TryGetValue(dialogueId, out DialogueConfig config))
             {
-                Debug.LogWarning($"Dialogue '{dialogueId}' was not loaded.", this);
+                DebugLogger.UnityWarning($"Dialogue '{dialogueId}' was not loaded.", this);
                 return false;
             }
-
-            EndDialogue(false);
 
             currentConfig = config;
             LockInteractor(interactor);
@@ -154,7 +161,7 @@ namespace Just4Fun.Dialogue
 
             if (!currentConfig.TryGetNode(nodeId, out DialogueNode node))
             {
-                Debug.LogWarning($"Dialogue '{currentConfig.Id}' has no node '{nodeId}'.", this);
+                DebugLogger.UnityWarning($"Dialogue '{currentConfig.Id}' has no node '{nodeId}'.", this);
                 EndDialogue();
                 return false;
             }

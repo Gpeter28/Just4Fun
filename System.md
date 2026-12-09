@@ -56,6 +56,27 @@ The generated map display creates a connected room graph, prints its nodes and e
 - Current gameplay scripts are primarily under `Assets/Scipts`.
 - The project uses Unity Starter Assets and the Unity Input System.
 
+## Debug Logging
+
+### Purpose
+
+Game-owned code sends Unity Console messages through one project logging facade so logging behavior can be changed centrally without editing every gameplay system.
+
+### Main Script
+
+- `Assets/Scipts/Utils/DebugLogger.cs`
+  - `UnityLog` writes a normal Unity Console message.
+  - `UnityWarning` writes a warning.
+  - `UnityError` writes an error.
+  - `UnityException` writes an exception with its stack trace.
+  - Every method accepts an optional `UnityEngine.Object` context so selecting the Console entry can still locate the related scene object or asset.
+
+### Usage Rules
+
+- Game-owned scripts under `Assets/Scipts` must call `DebugLogger` instead of calling `Debug.Log`, `Debug.LogWarning`, `Debug.LogError`, or `Debug.LogException` directly.
+- Pass the relevant component, GameObject, or asset as the context when one is available.
+- Third-party packages and Unity-provided sample code are not required to use the project facade.
+
 ## Game Event System
 
 ### Purpose
@@ -389,6 +410,7 @@ Rules:
 - `choices` is optional. Each choice has visible `text` and a `next` node id.
 - `"next": "end"`, an empty next value, or a missing next value ends the dialogue.
 - If `start` is omitted, the parser looks for a node named `start`.
+- During config loading, ordinary nodes and choices validate their `next` links. Missing links and links to unknown nodes write a `Debug.LogWarning` trace warning to the Unity Console. The reserved value `"end"` is valid and does not require an authored node named `end`.
 
 ### Scene Setup
 
@@ -402,6 +424,8 @@ Rules:
    - One inactive UI `Button` template with a TMP text child.
 4. Attach `DialogueUI` to the panel root and assign those references.
 5. Assign the `DialogueUI` reference to `DialogueSystem`.
+
+The `Playground` scene is configured with a prefab-ready `DialogueRoot` child under its existing `Canvas`. `DialogueRoot` stays active and owns `DialogueSystem`, while its `DialoguePanel` child owns `DialogueUI` and is hidden when no dialogue is playing. The root is configured with `Assets/Dialogue/intro_demo.json`, and the scene's existing Input System `UI_EventSystem` supports clickable dialogue choices. Drag the complete `DialogueRoot` object into the Project window when a reusable prefab is needed.
 
 ### Interaction Setup
 
@@ -421,6 +445,8 @@ Rules:
 7. For a choice node, W/Up and S/Down change selection; Space, Enter, F, or clicking a choice button confirms.
 8. The selected choice jumps to its configured `next` node.
 9. End nodes close the UI and restore movement/interaction.
+10. Interaction input resumes on the next frame, so the submit key that ends the dialogue cannot immediately trigger the same nearby interactable again.
+11. `DialogueSystem.IsPlaying` prevents another dialogue from starting while one is already active.
 
 ### Cutscene Boundary
 
@@ -682,7 +708,7 @@ Each `GravityChangePoint` has its own allowed-direction list. A level can theref
   - Applies `Physics.gravity`.
   - Exposes static `Down` and `Up` properties for gravity-aware systems.
   - Raises `GravityChanged(previousDown, currentDown)` after a successful change.
-  - Creates a camera-world-up transform and assigns it to active Cinemachine brains so camera roll follows the gravity frame.
+  - Creates a camera-world-up transform and assigns it to `Unity.Cinemachine.CinemachineBrain.WorldUpOverride` so camera roll follows the gravity frame (including brains on inactive objects).
   - Ensures the transition controller and a direction-selection UI exist. If no UI is assigned, a functional runtime UI is generated.
 
 - `Assets/Scipts/Gravity/GravityChangePoint.cs`

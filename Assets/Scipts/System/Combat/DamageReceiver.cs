@@ -1,4 +1,5 @@
 using System;
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Combat
@@ -25,7 +26,7 @@ namespace Just4Fun.Combat
         {
             if (health == null)
             {
-                Debug.LogError($"{nameof(DamageReceiver)} requires a {nameof(HealthComponent)}.", this);
+                DebugLogger.UnityError($"{nameof(DamageReceiver)} requires a {nameof(HealthComponent)}.", this);
                 return new DamageResult(
                     false,
                     damageInfo.Amount,

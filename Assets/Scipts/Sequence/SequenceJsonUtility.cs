@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Sequence
@@ -11,7 +12,7 @@ namespace Just4Fun.Sequence
             config = null;
             if (!string.IsNullOrEmpty(sourceName) && sourceName.Contains("."))
             {
-                Debug.LogWarning($"Sequence config '{sourceName}' has multiple name separators. Use '_' between words and keep only the .json extension.");
+                DebugLogger.UnityWarning($"Sequence config '{sourceName}' has multiple name separators. Use '_' between words and keep only the .json extension.");
                 return false;
             }
 
@@ -21,13 +22,13 @@ namespace Just4Fun.Sequence
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"Sequence config {sourceName} is not valid JSON. {exception.Message}");
+                DebugLogger.UnityWarning($"Sequence config {sourceName} is not valid JSON. {exception.Message}");
                 return false;
             }
 
             if (config == null || string.IsNullOrWhiteSpace(config.id))
             {
-                Debug.LogWarning($"Sequence config {sourceName} has no id.");
+                DebugLogger.UnityWarning($"Sequence config {sourceName} has no id.");
                 return false;
             }
 

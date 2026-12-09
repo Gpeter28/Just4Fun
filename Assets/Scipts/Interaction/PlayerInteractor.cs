@@ -47,6 +47,7 @@ namespace Just4Fun.Interaction
         private IInteractable currentInteractable;
         private int selectedIndex = -1;
         private bool interactionEnabled = true;
+        private int interactionResumeFrame;
 
         public IInteractable CurrentInteractable => currentInteractable;
 
@@ -75,6 +76,11 @@ namespace Just4Fun.Interaction
         private void Update()
         {
             if (!interactionEnabled)
+            {
+                return;
+            }
+
+            if (Time.frameCount < interactionResumeFrame)
             {
                 return;
             }
@@ -116,6 +122,10 @@ namespace Just4Fun.Interaction
                 interactionCandidates.Clear();
                 uniqueInteractables.Clear();
                 SetSelectedIndex(-1);
+            }
+            else
+            {
+                interactionResumeFrame = Time.frameCount + 1;
             }
         }
 

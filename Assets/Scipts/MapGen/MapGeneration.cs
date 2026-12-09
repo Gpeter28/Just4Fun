@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace peter28.Tools.MapGeneration
@@ -233,7 +234,7 @@ namespace peter28.Tools.MapGeneration
                 }
             }
 
-            Debug.Log(output.ToString());
+            DebugLogger.UnityLog(output.ToString());
         }
 
         public static StandardMap TestCreateCenterGridMap(bool testForceLeftHeavy)
@@ -298,7 +299,7 @@ namespace peter28.Tools.MapGeneration
                 testOutput.AppendLine();
             }
 
-            Debug.Log(testOutput.ToString());
+            DebugLogger.UnityLog(testOutput.ToString());
         }
     }
 }

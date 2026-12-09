@@ -1,4 +1,5 @@
 using System;
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Combat
@@ -37,13 +38,13 @@ namespace Just4Fun.Combat
         {
             if (amount <= 0f)
             {
-                Debug.LogWarning("Damage amount must be greater than zero.", this);
+                DebugLogger.UnityWarning("Damage amount must be greater than zero.", this);
                 return CreateRejectedResult(amount);
             }
 
             if (IsDepleted)
             {
-                Debug.LogWarning("Cannot apply damage because health is already depleted.", this);
+                DebugLogger.UnityWarning("Cannot apply damage because health is already depleted.", this);
                 return CreateRejectedResult(amount);
             }
 

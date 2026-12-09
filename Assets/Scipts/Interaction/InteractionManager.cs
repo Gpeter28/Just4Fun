@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Just4Fun.Dialogue;
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Interaction
@@ -27,7 +28,7 @@ namespace Just4Fun.Interaction
         {
             if (instance != null && instance != this)
             {
-                Debug.LogWarning($"Multiple {nameof(InteractionManager)} instances found. Using {instance.name}.", this);
+                DebugLogger.UnityWarning($"Multiple {nameof(InteractionManager)} instances found. Using {instance.name}.", this);
                 return;
             }
 
@@ -39,14 +40,14 @@ namespace Just4Fun.Interaction
         {
             if (context.Type == InteractionType.None)
             {
-                Debug.LogWarning("Interactable has no interaction type.", context.Interactable);
+                DebugLogger.UnityWarning("Interactable has no interaction type.", context.Interactable);
                 return false;
             }
 
             InteractionManager manager = Instance;
             if (manager == null)
             {
-                Debug.LogWarning($"No {nameof(InteractionManager)} found in the scene.", context.Interactable);
+                DebugLogger.UnityWarning($"No {nameof(InteractionManager)} found in the scene.", context.Interactable);
                 return false;
             }
 
@@ -67,7 +68,7 @@ namespace Just4Fun.Interaction
         {
             if (!handlers.TryGetValue(context.Type, out IInteractionHandler handler))
             {
-                Debug.LogWarning($"No interaction handler registered for {context.Type}.", context.Interactable);
+                DebugLogger.UnityWarning($"No interaction handler registered for {context.Type}.", context.Interactable);
                 return false;
             }
 

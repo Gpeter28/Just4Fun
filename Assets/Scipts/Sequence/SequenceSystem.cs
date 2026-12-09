@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Sequence
@@ -33,7 +34,7 @@ namespace Just4Fun.Sequence
         {
             if (Instance != null && Instance != this)
             {
-                Debug.LogWarning($"Multiple {nameof(SequenceSystem)} instances found. Destroying {name}.", this);
+                DebugLogger.UnityWarning($"Multiple {nameof(SequenceSystem)} instances found. Destroying {name}.", this);
                 Destroy(gameObject);
                 return;
             }
@@ -69,7 +70,7 @@ namespace Just4Fun.Sequence
         {
             if (!configs.TryGetValue(sequenceId, out SequenceConfig config))
             {
-                Debug.LogWarning($"Sequence '{sequenceId}' was not loaded.", this);
+                DebugLogger.UnityWarning($"Sequence '{sequenceId}' was not loaded.", this);
                 return false;
             }
 

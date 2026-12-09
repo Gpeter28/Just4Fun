@@ -1,3 +1,4 @@
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Interaction
@@ -16,7 +17,7 @@ namespace Just4Fun.Interaction
             ElevatorSystem elevator = FindElevator(context);
             if (elevator == null)
             {
-                Debug.LogWarning($"Interaction '{context.Id}' could not find an ElevatorSystem target.", context.Interactable);
+                DebugLogger.UnityWarning($"Interaction '{context.Id}' could not find an ElevatorSystem target.", context.Interactable);
                 return false;
             }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Just4Fun.Utils;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -34,7 +35,7 @@ namespace Just4Fun.Gravity
 
             if (!IsConfigured)
             {
-                Debug.LogError($"{nameof(GravityDirectionSelectionUI)} is missing UI references.", this);
+                DebugLogger.UnityError($"{nameof(GravityDirectionSelectionUI)} is missing UI references.", this);
                 return;
             }
 

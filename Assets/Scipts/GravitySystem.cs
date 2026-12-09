@@ -1,5 +1,6 @@
 using System;
-using Cinemachine;
+
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Gravity
@@ -93,7 +94,7 @@ namespace Just4Fun.Gravity
         {
             if (Instance != null && Instance != this)
             {
-                Debug.LogWarning($"Multiple {nameof(GravitySystem)} instances found. Disabling {name}.", this);
+                DebugLogger.UnityWarning($"Multiple {nameof(GravitySystem)} instances found. Disabling {name}.", this);
                 enabled = false;
                 return;
             }
@@ -137,7 +138,7 @@ namespace Just4Fun.Gravity
         {
             if (down.sqrMagnitude <= 0.0001f)
             {
-                Debug.LogWarning("Gravity direction cannot be zero.", this);
+                DebugLogger.UnityWarning("Gravity direction cannot be zero.", this);
                 return false;
             }
 
@@ -176,10 +177,10 @@ namespace Just4Fun.Gravity
             cameraWorldUp = upObject.transform;
             cameraWorldUp.rotation = Quaternion.FromToRotation(Vector3.up, Up);
 
-            CinemachineBrain[] brains = FindObjectsByType<CinemachineBrain>(FindObjectsInactive.Include);
+            Unity.Cinemachine.CinemachineBrain[] brains = FindObjectsByType<Unity.Cinemachine.CinemachineBrain>(FindObjectsInactive.Include);
             for (int i = 0; i < brains.Length; i++)
             {
-                brains[i].m_WorldUpOverride = cameraWorldUp;
+                brains[i].WorldUpOverride = cameraWorldUp;
             }
         }
 

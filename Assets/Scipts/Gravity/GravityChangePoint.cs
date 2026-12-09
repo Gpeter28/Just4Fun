@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Just4Fun.Utils;
 using UnityEngine;
 
 namespace Just4Fun.Gravity
@@ -67,7 +68,7 @@ namespace Just4Fun.Gravity
             GravityTransitionController controller = GravityTransitionController.Instance;
             if (controller == null)
             {
-                Debug.LogWarning($"No {nameof(GravityTransitionController)} exists in the scene.", this);
+                DebugLogger.UnityWarning($"No {nameof(GravityTransitionController)} exists in the scene.", this);
                 return false;
             }
 

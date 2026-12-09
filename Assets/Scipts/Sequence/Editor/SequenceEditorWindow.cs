@@ -1,5 +1,6 @@
 using System.IO;
 using Just4Fun.Sequence;
+using Just4Fun.Utils;
 using UnityEditor;
 using UnityEngine;
 
@@ -239,7 +240,7 @@ namespace Just4Fun.SequenceEditor
         {
             if (!Application.isPlaying || SequenceSystem.Instance == null || config == null)
             {
-                Debug.LogWarning("Enter Play Mode with a SequenceSystem in the scene to play a sequence.");
+                DebugLogger.UnityWarning("Enter Play Mode with a SequenceSystem in the scene to play a sequence.");
                 return;
             }
 

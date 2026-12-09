@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Just4Fun.Interaction;
+using Just4Fun.Utils;
 using StarterAssets;
 using UnityEngine;
 
@@ -45,7 +46,7 @@ namespace Just4Fun.Gravity
         {
             if (Instance != null && Instance != this)
             {
-                Debug.LogWarning($"Multiple {nameof(GravityTransitionController)} instances found. Disabling {name}.", this);
+                DebugLogger.UnityWarning($"Multiple {nameof(GravityTransitionController)} instances found. Disabling {name}.", this);
                 enabled = false;
                 return;
             }
@@ -75,13 +76,13 @@ namespace Just4Fun.Gravity
 
             if (GravitySystem.Instance == null)
             {
-                Debug.LogWarning($"No {nameof(GravitySystem)} exists in the scene.", point);
+                DebugLogger.UnityWarning($"No {nameof(GravitySystem)} exists in the scene.", point);
                 return false;
             }
 
             if (selectionUI == null || !selectionUI.IsConfigured)
             {
-                Debug.LogWarning("Gravity direction selection UI is not configured.", this);
+                DebugLogger.UnityWarning("Gravity direction selection UI is not configured.", this);
                 return false;
             }
 
@@ -89,7 +90,7 @@ namespace Just4Fun.Gravity
             CharacterController character = player.GetComponent<CharacterController>();
             if (controller == null || character == null)
             {
-                Debug.LogWarning("Gravity transitions require a ThirdPersonController and CharacterController.", player);
+                DebugLogger.UnityWarning("Gravity transitions require a ThirdPersonController and CharacterController.", player);
                 return false;
             }
 
@@ -108,7 +109,7 @@ namespace Just4Fun.Gravity
             BuildAvailableOptions();
             if (availableOptions.Count == 0)
             {
-                Debug.LogWarning("This gravity change point has no selectable directions.", point);
+                DebugLogger.UnityWarning("This gravity change point has no selectable directions.", point);
                 ClearActiveTransition();
                 return false;
             }
@@ -151,7 +152,7 @@ namespace Just4Fun.Gravity
             Quaternion rotationTarget = Quaternion.FromToRotation(activePlayer.transform.up, -targetDown) * rotationStart;
             if (activePoint.RequireLandingSurface && !HasLandingSurface(targetDown, rotationTarget))
             {
-                Debug.LogWarning(
+                DebugLogger.UnityWarning(
                     $"No landing surface found for {selectedOption.DisplayName}. Restoring the player.",
                     activePoint);
                 yield return RestoreOriginalState();
@@ -256,7 +257,7 @@ namespace Just4Fun.Gravity
                 yield return null;
             }
 
-            Debug.LogWarning("Gravity transition reached its maximum drop distance.", activePoint);
+            DebugLogger.UnityWarning("Gravity transition reached its maximum drop distance.", activePoint);
         }
 
         private bool HasLandingSurface(Vector3 down, Quaternion targetRotation)

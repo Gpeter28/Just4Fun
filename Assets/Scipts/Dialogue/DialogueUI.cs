@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using DG.Tweening;
+using Just4Fun.Utils;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,11 +10,22 @@ namespace Just4Fun.Dialogue
 {
     public sealed class DialogueUI : MonoBehaviour
     {
+        // Fking Bot Naming
         [SerializeField] private CanvasGroup canvasGroup;
         [SerializeField] private TMP_Text speakerText;
         [SerializeField] private TMP_Text bodyText;
         [SerializeField] private Transform choicesRoot;
         [SerializeField] private Button choiceButtonTemplate;
+
+        [SerializeField] private GameObject blackTile;
+
+
+        private const float FadeInTime = 0.5f;
+
+        private const float FadeOutTime = 1.0f;
+
+        private bool isBlackTideActived = false;
+
 
         private readonly List<Button> choiceButtons = new List<Button>();
         private Action<int> choiceSelected;
@@ -120,6 +133,40 @@ namespace Just4Fun.Dialogue
             }
 
             gameObject.SetActive(visible);
+            SetBlackTide(visible);
+        }
+
+        // 增加黑边
+        private void SetBlackTide(bool visible)
+        {
+            // FadeIn & FadeOut
+            if (isBlackTideActived == visible)
+                return;
+
+            if (blackTile == null)
+            {
+                DebugLogger.UnityWarning("Black tide object is not assigned.");
+                return;
+            }
+
+            var canvasGroup = blackTile.GetComponent<CanvasGroup>();
+            if (canvasGroup == null)
+            {
+                DebugLogger.UnityWarning("Black tide CanvasGroup is missing.");
+                return;
+            }
+
+            isBlackTideActived = visible;
+
+            // I don't know WHy  canvasGroup.DOFade Doesn't Work LUL
+            // ok  now it works
+            canvasGroup.DOFade(visible ? 1f : 0f, visible ? FadeInTime : FadeOutTime);
+
+            // DOTween.To(
+            //     () => canvasGroup.alpha,
+            //     value => canvasGroup.alpha = value,
+            //     visible ? 1f : 0f,
+            //     visible ? FadeInTime : FadeOutTime);
         }
     }
 }
