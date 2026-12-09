@@ -9,11 +9,14 @@ namespace Just4Fun.Interaction
 
         public bool CanHandle(InteractionContext context)
         {
-            return FindElevator(context) != null;
+            return context.Target?.GetComponentInParent<Just4Fun.PlaygroundLift.PlaygroundLiftControl>() != null ||
+                   FindElevator(context) != null;
         }
 
         public bool Handle(InteractionContext context)
         {
+            var control = context.Target?.GetComponentInParent<Just4Fun.PlaygroundLift.PlaygroundLiftControl>();
+            if (control != null) return control.TryUse(context.Interactor);
             ElevatorSystem elevator = FindElevator(context);
             if (elevator == null)
             {

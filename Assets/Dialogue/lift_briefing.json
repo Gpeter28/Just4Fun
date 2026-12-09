@@ -1,0 +1,12 @@
+{
+  "id": "lift_briefing",
+  "start": "briefing",
+  "nodes": [
+    { "id": "briefing", "speaker": "维修员", "text": "这部电梯由关卡流程控制。需要授权，并接通 A、B 两个供电机关。要开始检修吗？", "choices": [
+      { "text": "开始检修", "next": "access_granted" },
+      { "text": "稍后再来", "next": "declined" }
+    ]},
+    { "id": "access_granted", "speaker": "维修员", "text": "已授权。启动旁边两个机关，然后站上平台按 F。电梯会先警示，再运行。", "next": "end" },
+    { "id": "declined", "speaker": "维修员", "text": "好的。准备好后再操作授权终端。", "next": "end" }
+  ]
+}

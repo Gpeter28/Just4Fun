@@ -386,15 +386,17 @@ namespace StarterAssets
                 return Vector3.zero;
             }
 
-            if (!TryGetMovingPlatformBelow(out global::ElevatorSystem elevator))
+            if (!TryGetMovingPlatformBelow(out Component elevator))
             {
                 return Vector3.zero;
             }
 
-            return elevator.DeltaPosition;
+            if (elevator is global::ElevatorSystem original)
+                return original.DeltaPosition;
+            return ((Just4Fun.PlaygroundLift.TimelineLiftDevice)elevator).DeltaPosition;
         }
 
-        private bool TryGetMovingPlatformBelow(out global::ElevatorSystem elevator)
+        private bool TryGetMovingPlatformBelow(out Component elevator)
         {
             Vector3 castOrigin = transform.position - GravitySystem.Up * GroundedOffset;
             float castRadius = Mathf.Max(0.05f, GroundedRadius * 0.95f);
@@ -403,6 +405,8 @@ namespace StarterAssets
             if (Physics.SphereCast(castOrigin, castRadius, GravitySystem.Down, out RaycastHit hit, castDistance, GroundLayers, QueryTriggerInteraction.Ignore))
             {
                 elevator = hit.collider.GetComponentInParent<global::ElevatorSystem>();
+                if (elevator == null)
+                    elevator = hit.collider.GetComponentInParent<Just4Fun.PlaygroundLift.TimelineLiftDevice>();
                 return elevator != null;
             }
 

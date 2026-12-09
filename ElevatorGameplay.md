@@ -1,54 +1,74 @@
-# 电梯、机关和剧情触发
+# Playground 中的 Timeline 电梯
 
-这份说明以 Just4Fun 的 `Playground` 为基线。场景里已有可交互的 3D 电梯和第三人称角色。下文的维修员授权、双机关和上层门属于拟新增的演示流程。
+打开 `Assets/Scenes/Playground.unity` 并点击 Play。新增对象位于 `GDC_TimelineLift` 下，平台中心在世界坐标 `(4, 0.1, 4.5)`。它复制原电梯的网格、材质和碰撞体，玩家使用场景已有的 `PlayerArmature`、第三人称镜头、交互提示和对话窗口。
 
-## 先看现有电梯
+## 体验流程
 
-打开 `Assets/Scenes/Playground.unity`。在 Hierarchy 里找到 `Elevator`。它的起点是世界坐标 `(0, 0, 0)`，终点是 `(0, 10, 0)`，移动时间是 0.5 秒。进入 Play Mode，靠近电梯、选中「启动电梯」提示并按 F。站到轿厢地板上再启动，就能观察角色如何跟随。K 是当前脚本里的调试入口。
+1. 出生点向前找到「[新电梯] 与维修员通话」。靠近授权终端按 F，在原对话 UI 选择「开始检修」，继续到对话结束。选择「稍后再来」会保留未授权状态。
+2. 靠近左右两个供电机关，分别按 F 接通。它们位于 `(1, 0.48, 3)` 和 `(7, 0.48, 3)`。
+3. 走上新平台，选中「[新电梯] 上行 / 返回」并按 F。平台先警示一秒，然后上升六秒。
+4. 平台与现有建筑约 6.016 米高的上层对齐，到站事件触发维修员对话。结束对话后可走上建筑，也可留在平台上按 F 返回。
+5. 停止并重新进入 Play Mode，可以重新体验授权和供电流程。
 
-### F 键怎样让电梯移动
+左上角显示本流程的目标和供电状态。F 提示沿用现有的交互列表，多个物件同时可交互时可以用鼠标滚轮切换。
 
-1. [PlayerInteractor](Assets/Scipts/Interaction/PlayerInteractor.cs) 找到附近的 `Interactable`。F 提交当前选中的对象。
-2. [ElevatorInteractionHandler](Assets/Scipts/Interaction/ElevatorInteractionHandler.cs) 从交互目标往父级查找 `ElevatorSystem`，调用 `MoveElevator()`。
-3. [ElevatorSystem](Assets/Scipts/ElevatorSystem.cs) 选择与上次停靠点相反的目标，每帧用 `Vector3.Lerp` 计算位置，同时记录 `DeltaPosition = 本帧平台位置 - 上帧平台位置`。
-4. 到站后，电梯将停靠点写入 `PlayerPrefs`。重进场景时它可能从上层开始，取决于上次停靠位置。
+## GDC 的思路怎样用在这里
 
-### 角色怎样随电梯一起移动
+参考 Evan Moran（Bungie）在 GDC 2018 的《Walking, Talking, and Projectiles: Storytelling Tools in 'Destiny 2'》，其中第 12 页介绍了任务脚本、场景编排和 Timeline 的分工。[官方演讲页面](https://www.gdcvault.com/play/1025526/Walking-Talking-and-Projectiles-Storytelling) · [演讲 PDF，第 12 页](https://media.gdcvault.com/gdc2018/presentations/Moran_Evan_Walking_Talking_And_Projectiles.pdf#page=12)
 
-[ThirdPersonController](Assets/StarterAssets/ThirdPersonController/Scripts/ThirdPersonController.cs) 沿当前重力方向向脚下做球形探测。接地且脚下碰撞体属于电梯时，从电梯读取本帧位移，加到角色自身移动上。两者一起交给一次 `CharacterController.Move`。
+本实现将条件编排写成 C#，在 Unity Timeline 中编辑平台的运动曲线。该分享提供的是系统分工思路，本例的电梯实现是针对 Just4Fun 的工程选择。
 
-```text
-电梯先更新位置，计算 DeltaPosition
-         ↓
-角色探测脚下的电梯碰撞体
-         ↓
-CharacterController.Move(电梯帧位移 + 玩家输入和重力产生的帧位移)
+```mermaid
+flowchart TD
+    A[原 F 键交互系统] --> B[授权终端]
+    B --> C[原 DialogueSystem 显示剧情选择]
+    C --> D[确认授权节点并等待对话结束]
+    D --> E[A、B 机关接通]
+    E --> F[关卡流程检查玩家已登梯]
+    F --> G[电梯接受明确目标楼层]
+    G --> H[警示与 Timeline 平台运动]
+    H --> I[Arrived 到站事件]
+    I --> J[原 DialogueSystem 播放到站剧情]
 ```
 
-现有电梯用 `DefaultExecutionOrder(-100)` 先计算位移。地板碰撞体需命中角色的 `GroundLayers`。脚下探测决定是否跟随，轿厢范围触发器负责另一件事，即判断玩家是否在允许发车的范围内。角色跳离后如何处理平台惯性、旋转平台如何跟随，都取决于额外的移动规则。这里的演示只做垂直平移。
+| 文件 | 职责 |
+| --- | --- |
+| `Assets/Scipts/PlaygroundLift/PlaygroundLiftFlow.cs` | 保存授权、机关和关卡阶段，监听剧情结果并请求发车，到站后触发下一段剧情 |
+| `TimelineLiftDevice.cs` | 管理 Ready、Warning、Travelling 状态，拒绝忙碌请求，推进 Timeline 并报告到站 |
+| `PlaygroundLiftControl.cs` | 将原交互系统的请求转给指定机关或电梯流程 |
+| `PlaygroundLiftHud.cs` | 显示流程目标和供电状态 |
+| `PlatformTravel.playable` | Timeline 资产。AnimationTrack 绑定复制的原电梯模型 |
+| `PlatformHeight.anim` | 一秒警示停留后，六秒缓入缓出上升的局部坐标曲线 |
+| `Assets/Dialogue/lift_briefing.json` | 授权和拒绝两种剧情分支 |
+| `Assets/Dialogue/lift_arrival.json` | 上层到站后播放的对话 |
 
-## 剧情、机关和地图怎样接起来
+在 Inspector 选中 `GDC_TimelineLift`，可查看关卡流程、装置和 PlayableDirector 的引用。打开 `PlatformTravel.playable` 可查看平台轨道。当前装置会主动采样 Timeline，运行时由装置推进时间。上行正向采样，下行反向采样，两个方向都有警示等待。
 
-演示场景采用单人流程。玩家进入检修区触发维修员对话，得到授权后激活两个供电机关。玩家走进轿厢按 F，电梯关门升到上层，满足开门条件后放行。踏入上层区域会再次触发一段剧情。
+## 平台怎样带动原角色
 
-| 步骤 | 谁负责 | 交给下一步的结果 |
+原 `ThirdPersonController` 已有载人逻辑，角色向脚下做 SphereCast，取得平台本帧的世界位移，再加入 `CharacterController.Move`。本次在这一个入口增加对 `TimelineLiftDevice` 的识别。
+
+新装置先记录平台本帧运动前的位置，再调用 `PlayableDirector.Evaluate` 应用动画，计算 `DeltaPosition`，同步碰撞体。角色随后读取位移，与玩家输入、跳跃和重力一起移动。平台保持原来的尺寸、碰撞体和材质。
+
+发车条件使用平台碰撞体世界包围盒，确认玩家脚下位置在平台范围内。机关负责记录接通事实，关卡流程负责同时检查授权和双机关。各装置的运动逻辑无需知道剧情文本。
+
+## 你的原实现哪里值得改
+
+你的 `ElevatorSystem` 使用插值改变平台位置，再把平台位移加给角色。这对垂直平移电梯是可行的。新实现的主要区别在运行控制和内容编排。
+
+| 方面 | 原实现 | 本次实现 |
 | --- | --- | --- |
-| 玩家进入检修区 | 地图里的 Trigger 识别玩家，关卡流程检查当前阶段 | 从 `WaitingForIntro` 进入 `InIntro`，调用 `DialogueSystem.StartDialogue` |
-| 维修员授权 | [DialogueSystem](Assets/Scipts/Dialogue/DialogueSystem.cs) 发出节点变化，关卡流程记录结果 | 匹配本段对话和明确的 `access_granted` 节点，正常收尾后解锁操作 |
-| 玩家激活 A、B 开关 | 各开关持有自己的启用状态 | 两个开关都开启后，流程进入 `ReadyToBoard`，HUD 更新目标 |
-| 玩家登梯并按 F | 关卡流程检查授权、供电、登梯区域及当前电梯状态 | 发出明确的上行请求。轿厢门关闭后开始移动 |
-| 电梯到上层 | 电梯报告抵达目标停靠点，地图提供出口就绪状态 | 既已到上层又具备可通行出口时开门 |
-| 玩家进入出口区 | 上层 Trigger 在已放行阶段接受首次进入 | 关卡完成，可调用 `SequenceSystem.PlaySequence` 播镜头或起下一段剧情 |
+| 位移来源 | Update 中计算 Lerp | Timeline 的 AnimationTrack 与动画曲线 |
+| 启动命令 | MoveElevator 切换目标 | TryTravel 接收明确的目标楼层 |
+| 重复请求 | 移动中也会重新记录起点和清零计时 | 仅 Ready 状态接受新行程 |
+| 剧情接入 | 外部直接调用运动方法 | 授权节点、对话结束、双机关和登梯共同决定能否启动 |
+| 到站结果 | 保存停靠点 | 发布 Arrived，流程据此触发到站剧情 |
+| 载人 | 原角色读取平台位移 | 原角色同一移动入口读取新装置的位移 |
 
-`DialogueEnded(dialogueId)` 表示对话关闭。当前实现遇到缺失节点也会结束对话。授权最好绑定一个明确的剧情结果，比如匹配 `DialogueNodeChanged(dialogueId, nodeId)` 中的成功节点，再等对话收尾。流程需要同时检查当前阶段和对话 ID，避免别处的对话误触发电梯。如果重复进入触发区，或者一次进入带来多次碰撞回调，阶段检查可以防止重复开场。
+原代码中 `MoveFromTo` 每次都会清零计时，连续操作会重启移动。原场景配置为 10 单位 / 0.5 秒，30 FPS 时每帧约移动 0.67 单位，脚下探测能否持续命中需要特别验证。新平台的较慢行程降低了这方面的要求。
 
-现有 [SequenceSystem](Assets/Scipts/Sequence/SequenceSystem.cs) 可以用 `start_dialogue` 启动对话，时间轴会继续播放。让关卡流程等剧情结果、门关好或电梯到站，再用时间轴表现灯光、音效和镜头。楼层就绪在灰盒里来自已加载的上层场景。将来做分区加载时，可以换成场景加载和出口初始化结果，保留原来的放行条件。
+原代码同时写 `transform.position` 和 `rb.position`，效果接近逐帧传送。若后续需要运输动态刚体或让平台推挤角色，应围绕固定物理步与运动学 Rigidbody 重新验证。当前 Timeline 实现服务单人 CharacterController 的垂直平台，旋转平台、跳离惯性和网络同步还需各自的处理。
 
-## 独立演示的实现方案
+## 验证
 
-1. 从 `Playground` 的第三人称配置搭一个独立灰盒场景。场景里放下层、轿厢、上层出口以及剧情、登梯、出口三个触发区。场景引用和剧情 ID 由 Inspector 指定。
-2. 对电梯增加明确的目标停靠点命令和到站通知，保留项目原有的 `MoveElevator()` 入口供旧场景使用。演示里的按钮通过关卡流程请求发车。移动中重复发车应返回失败，避免重新计时。演示初始状态固定在下层，使用独立的存档策略。
-3. 用一个关卡流程组件编排授权、供电、登梯、关门、到站和放行。电梯不知道剧情 ID，开关不知道楼层，HUD 从流程状态读取当前目标。现有电梯脚下探测继续负责载人。
-4. 在 Unity 中从开场实际走到上层。检查对话未授权、仅开启一个开关、人在轿厢外、移动中重复按键、出口未就绪、抵达后离梯，以及重新开始时各装置是否回到一致状态。若后续加入战斗，放行条件再加上遭遇清场，清怪先发生或到站先发生都应得到相同结果。
-
-现状依据是脚本和场景配置。本次尚未进行 Play Mode 验证，独立复合玩法场景待实现。
+本轮使用原 Playground、原 PlayerArmature 和实际 DialogueSystem，在 Play Mode 中通过原 Interactable / InteractionManager 入口推进授权、机关与电梯。验证包含拒绝授权、单机关缺失、平台外发车、运行中重复请求、角色随平台上升和下降，以及到站触发实际对话。自动操作通过业务调用与定位角色完成，键盘手动完整走图尚未验证。

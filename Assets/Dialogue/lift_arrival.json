@@ -1,0 +1,7 @@
+{
+  "id": "lift_arrival",
+  "start": "arrived",
+  "nodes": [
+    { "id": "arrived", "speaker": "维修员", "text": "电梯已经到站。到站事件触发了这段对话。你可以走上前方平台，也可以站在电梯上按 F 返回。", "next": "end" }
+  ]
+}

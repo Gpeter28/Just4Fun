@@ -1,5 +1,27 @@
 # Game Systems
 
+## Playground Timeline Lift
+
+The current in-scene implementation is in `Assets/Scenes/Playground.unity`, under
+`GDC_TimelineLift`. It uses the scene's PlayerArmature, camera, interaction prompts
+and DialogueSystem. Its platform duplicates the existing Elevator's mesh, material
+and collider and travels from (4, 0.1, 4.5) to the existing upper building.
+
+- `Assets/Scipts/PlaygroundLift/PlaygroundLiftFlow.cs` coordinates accepted briefing
+  results, relay A/B, boarding checks and arrival dialogue.
+- `TimelineLiftDevice` rejects concurrent requests, samples `PlatformTravel.playable`
+  forward or backward, calculates world-frame displacement and publishes Arrived.
+- `PlaygroundLiftControl` routes existing Elevator-type interaction requests to
+  the flow. `ElevatorInteractionHandler` recognizes this adapter.
+- `ThirdPersonController` recognizes both ElevatorSystem and TimelineLiftDevice
+  in its existing platform probe and adds their displacement in its movement call.
+- The existing dialogue UI reads `lift_briefing.json` and `lift_arrival.json`.
+  Choosing the accepting node and finishing the briefing unlocks the relays.
+- Interactions are suspended during travel and restored at arrival. Movement remains
+  available. Arrival dialogue begins in LateUpdate after the final passenger movement.
+- `PlaygroundLiftHud` displays the current objective. See `ElevatorGameplay.md`
+  for controls, implementation comparison and verification.
+
 This document describes the gameplay systems currently present in the project, how to use them, and how their logic is organized. Update this file whenever a system is added, removed, or meaningfully changed.
 
 ## Generated Map Display
